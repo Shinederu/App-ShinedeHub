@@ -1,4 +1,4 @@
-import { createAuthClient } from "@shinederu/auth-core";
+import { createAuthClient, createMemoryStorage } from "@shinederu/auth-core";
 
 const normalizeAuthBaseUrl = (baseUrl: string): string => {
   const trimmed = baseUrl.trim();
@@ -8,5 +8,6 @@ const normalizeAuthBaseUrl = (baseUrl: string): string => {
 };
 
 export const authClient = createAuthClient({
-  baseUrl: normalizeAuthBaseUrl(import.meta.env.VITE_SHINEDEHUB_API_AUTH_URL ?? import.meta.env.VITE_SHINEDERU_API_AUTH_URL ?? ""),
+  storage: createMemoryStorage(),
+  baseUrl: normalizeAuthBaseUrl(import.meta.env.VITE_SHINEDEHUB_API_AUTH_URL ?? import.meta.env.VITE_SHINEDERU_API_AUTH_URL ?? "https://api.shinederu.ch/auth/index.php"),
 });

@@ -1,0 +1,85 @@
+import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+const account = { id: 1, username: 'UtilisateurTest', email: 'demo@example.invalid', role: 'admin', is_admin: true, project_roles: {}, project_access: { is_global_admin: true, roles: {} } }
+const project = { id: 1, code:'core', name:'ShinedeCore',is_active:true,description:'D'.repeat(240) }
+const role = { id:1, project_id:1, label:'Super admin', role_key:'super_admin', is_active:true, permission_ids:[] }
+async function fixture(page:Page, initial='admin') {
+  let state = initial
+  const calls:string[] = []
+  const errors:string[] = []
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.route('**/*',async route=>{
+    const url = new URL(route.request().url())
+    if (url.hostname==='127.0.0.1') return route.continue()
+    if (url.hostname!=='api.shinederu.ch') return route.abort()
+    const body = route.request().postDataJSON() as Record<string,unknown>|null
+    const action = String(url.searchParams.get('action') ?? body?.action)
+    calls.push(action)
+    if (action==='logout') state = 'guest'
+    if (action==='login') state = 'admin'
+    if (action==='me' && state==='guest') return route.fulfill({status:401,json:{success:false,error:'Session expirée'}})
+    const user = state==='admin' ? account : {...account,role:'user',is_admin:false,project_access:{}}
+    const data = {
+      user, users:[user],projects:[project],roles:[role],permissions:[],announcements:[],
+      items:[{id:1, actor_id:1, actor:'Test',action:'setUserProjectRoles', target_id:1, project_code:'core', created_at:'2026-12-27',before_state:[],after_state:['super_admin']}],
+      next:null,
+    }
+    return route.fulfill({json:{success:true,data}})
+  })
+  return { calls, errors, expire:()=>{state='guest'} }
+}
+async function fits(page:Page){
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}
+for (const width of [390, 1280]) {
+  test('public and protected pages at '+width,async ({page})=>{
+    const mock = await fixture(page)
+    await page.setViewportSize({width,height:870})
+    for (const path of ['','projects','aboutme','community','channels','dashboard','users','profile','announcements','permissions']) {
+      await page.goto('/'+path)
+      await expect(page.getByRole('heading',{level:1})).toHaveCount(1)
+      await expect(page.getByRole('link',{name:'Tableau de bord',exact:true})).toBeVisible()
+      await fits(page)
+    }
+    for (const tab of ['Rôles','Permissions','Utilisateurs','Historique']) {
+      await page.getByRole('button',{name:tab,exact:true}).click()
+      await fits(page)
+    }
+    await expect(page.getByText('super_admin',{exact:true})).toBeVisible()
+    expect(mock.calls.filter(action=>action==='listCoreAccess')).toHaveLength(1)
+    expect(mock.errors).toEqual([])
+  })
+}
+test('login, expiry, access control and logout', async ({page})=>{
+  const mock=await fixture(page,'guest')
+  await page.goto('/permissions')
+  await expect(page.getByText('Accès réservé')).toBeVisible()
+  await page.getByRole('button',{name:'Connexion',exact:true}).click()
+  await page.getByLabel('Pseudo ou e-mail').fill('Demo')
+  await page.getByLabel('Mot de passe',{exact:true}).fill('fixture')
+  await page.getByRole('dialog').getByRole('button',{name:'Se connecter'}).click()
+  await expect(page.getByRole('heading',{name:'Permissions',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Déconnexion'}).click()
+  await expect(page.getByText('On joue ce soir ?')).toBeVisible()
+  expect(mock.calls).toContain('logout')
+  mock.expire()
+  await page.goto('/dashboard')
+  await expect(page.getByText('Accès réservé')).toBeVisible()
+  expect(mock.errors).toEqual([])
+})
+test('a regular account cannot view the audit trail',async ({page})=>{
+  const mock=await fixture(page,'user')
+  await page.goto('/permissions')
+  await expect(page.getByText('Accès refusé')).toBeVisible()
+  expect(mock.calls).not.toContain('listCoreAccess')
+})
+test('the public HTML includes metadata and text without scripts',()=>{
+  for (const route of ['','aboutme','channels','projects','community']){
+    const html=readFileSync('dist/'+route+'/index.html','utf8')
+    expect(html).toContain('rel="canonical" href="https://shinederu.ch/'+route+'"')
+    expect(html).toContain('<h1>')
+    expect(html).not.toContain('fonts.googleapis.com')
+  }
+  expect(readFileSync('dist/permissions/index.html','utf8')).toContain('noindex, follow')
+})

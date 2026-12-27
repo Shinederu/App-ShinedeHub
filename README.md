@@ -1,5 +1,22 @@
 # ShinedeHub
 
+## Version Vue 3 du 27 décembre 2026
+
+Les instructions de cette section priment sur le dossier de référence React conservé plus bas pour la maintenance de l’ancienne version.
+
+Le point d’entrée est src/site/main.ts. Vue 3 et TypeScript strict pilotent les pages publiques, le compte, le tableau de bord et les trois outils d’administration. Le rendu initial de chaque route est pré-généré dans dist/ par scripts/prerender.mjs. Les pages privées ne contiennent aucune donnée personnelle et restent en noindex. Les annonces et la session sont actualisées côté navigateur. Les anciens composants React restent disponibles en source et hors du bundle servi. Les illustrations historiques restent intactes. Les listes chargent de petites icônes et les intégrations externes attendent un clic.
+
+Le client Auth Core 0.2.0 est fourni par une archive npm figée dans packages/ et vérifiée par le lock. Il garde le profil en mémoire jusqu’au changement de page et interroge me à chaque arrivée. L’API Auth doit accepter les requêtes DELETE en JSON et exposer listCoreAccessHistory. Le tableau /permissions comporte des sections distinctes pour les projets, les rôles, les permissions, les utilisateurs et le journal. Enregistrer un rôle puis appliquer ses permissions séparément. Les confirmations d’e-mail nécessitent un clic explicite. Les liens ont leurs jetons retirés de la barre d’adresse à l’ouverture.
+
+Les variables VITE_SHINEDEHUB_API_AUTH_URL et VITE_SHINEDEHUB_API_MAIN_SITE_URL désignent les API publiques. Fournir VITE_TWITCH_CHANNEL_LINK, VITE_YOUTUBE_CHANNEL_LINK, VITE_DISCORD_INVITE et VITE_SHINEDEHUB_VERSION pour les liens et la version. Ne mettre aucune clé privée dans le frontend. Le montage Vue n’utilise pas le faux utilisateur de l’ancien mode de développement React.
+
+Sous Node 24 ou ultérieur, exécuter `npm ci`, `npm run lint`, `npm run build` puis `npm test`. Les tests Playwright utilisent Chrome sous Windows et Chromium ailleurs. Ils interceptent les requêtes externes et couvrent notamment les largeurs de 390 et 1 280 px, les droits, la session et le HTML produit.
+
+Déployer le contenu complet de dist/ dans P:/PROD/ShinedeHub, y compris les sous-répertoires de routes. Le serveur doit savoir servir une route par son index.html local puis retomber sur /index.html. Ne pas publier dist-ssr. Préserver les fichiers de la livraison précédente hors de la racine publique pour pouvoir restaurer l’ensemble HTML et assets d’une même version. Livrer le journal SQL, le module PHP et les API avant le site.
+
+## Référence historique de la version React
+
+
 Frontend principal de l'ecosysteme Shinede, servi sur
 `https://shinederu.ch/`.
 

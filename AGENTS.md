@@ -1,5 +1,10 @@
 # AGENTS - App-ShinedeHub
 
+## Version du 27 décembre 2026
+
+Le site actuel utilise Vue 3, TypeScript strict et Vite. Lire le README et intervenir dans src/site. Contrôler aussi les pages générées par scripts/prerender.mjs, exécuter npm test après le build et livrer les sous-dossiers HTML de dist/. Les consignes relatives aux fichiers React ci-dessous concernent la version précédente.
+
+
 Projet courant: **ShinedeHub**, frontend principal servi sur
 `https://shinederu.ch/`.
 

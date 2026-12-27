@@ -17,8 +17,8 @@ type ApiResponseShape = {
   };
 };
 
-const baseUrl = import.meta.env.VITE_SHINEDEHUB_API_MAIN_SITE_URL ?? import.meta.env.VITE_SHINEDERU_API_MAIN_SITE_URL;
-const debugEnabled = import.meta.env.DEV || import.meta.env.VITE_DEV_MODE === "true";
+const baseUrl = import.meta.env.VITE_SHINEDEHUB_API_MAIN_SITE_URL ?? import.meta.env.VITE_SHINEDERU_API_MAIN_SITE_URL ?? "https://api.shinederu.ch/main-site/";
+const debugEnabled = import.meta.env.DEV;
 
 const debugLog = (scope: string, payload?: unknown) => {
   if (!debugEnabled) return;

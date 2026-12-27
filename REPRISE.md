@@ -1,5 +1,10 @@
 # Reprise - ShinedeHub
 
+## Reprise du 27 décembre 2026
+
+La version active dans DEV utilise src/site/main.ts, Vue 3 et Vite. Lire la section Vue du README avant toute modification. Ne pas déployer dist-ssr. Les fichiers TSX et la suite de ce document décrivent uniquement l’ancienne version React.
+
+
 Derniere mise a jour: 2026-10-05.
 
 Projet: **ShinedeHub**
