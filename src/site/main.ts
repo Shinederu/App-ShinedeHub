@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import Site from './Site.vue'
 import { syncMeta } from './meta'
+import '../index.css'
 import './site.css'
 
 const path = location.pathname.replace(/\/+$/, '') || '/'

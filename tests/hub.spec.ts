@@ -39,7 +39,15 @@ for (const width of [390, 1280]) {
     for (const path of ['','projects','aboutme','community','channels','dashboard','users','profile','announcements','permissions']) {
       await page.goto('/'+path)
       await expect(page.getByRole('heading',{level:1})).toHaveCount(1)
-      await expect(page.getByRole('link',{name:'Tableau de bord',exact:true})).toBeVisible()
+      await expect(page.getByRole('link',{name:'Dashboard',exact:true})).toBeVisible()
+      if (path==='users') {
+        await expect(page.getByRole('columnheader',{name:'Utilisateur'})).toBeVisible()
+        await page.getByRole('button',{name:'Gérer',exact:true}).click()
+        const pseudo = page.getByLabel('Pseudo',{exact:true})
+        await expect(pseudo).toBeVisible()
+        await pseudo.scrollIntoViewIfNeeded()
+        await expect(pseudo).toBeInViewport({ratio:1})
+      }
       await fits(page)
     }
     for (const tab of ['Rôles','Permissions','Utilisateurs','Historique']) {
@@ -55,13 +63,13 @@ test('login, expiry, access control and logout', async ({page})=>{
   const mock=await fixture(page,'guest')
   await page.goto('/permissions')
   await expect(page.getByText('Accès réservé')).toBeVisible()
-  await page.getByRole('button',{name:'Connexion',exact:true}).click()
+  await page.getByRole('button',{name:'Connexion/Inscription',exact:true}).click()
   await page.getByLabel('Pseudo ou e-mail').fill('Demo')
   await page.getByLabel('Mot de passe',{exact:true}).fill('fixture')
   await page.getByRole('dialog').getByRole('button',{name:'Se connecter'}).click()
   await expect(page.getByRole('heading',{name:'Permissions',exact:true})).toBeVisible()
-  await page.getByRole('button',{name:'Déconnexion'}).click()
-  await expect(page.getByText('On joue ce soir ?')).toBeVisible()
+  await page.getByRole('button',{name:'Se déconnecter'}).click()
+  await expect(page.getByRole('heading',{name:'Bienvenue sur Shinederu'})).toBeVisible()
   expect(mock.calls).toContain('logout')
   mock.expire()
   await page.goto('/dashboard')
@@ -78,8 +86,54 @@ test('the public HTML includes metadata and text without scripts',()=>{
   for (const route of ['','aboutme','channels','projects','community']){
     const html=readFileSync('dist/'+route+'/index.html','utf8')
     expect(html).toContain('rel="canonical" href="https://shinederu.ch/'+route+'"')
-    expect(html).toContain('<h1>')
+    expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1)
     expect(html).not.toContain('fonts.googleapis.com')
   }
   expect(readFileSync('dist/permissions/index.html','utf8')).toContain('noindex, follow')
+})
+
+for (const width of [390, 1280]) {
+  test('original Hub identity, navigation and illustrations at '+width, async ({ page }) => {
+    const mock = await fixture(page, 'guest')
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/')
+    const banner = page.locator('header > div').first()
+    await expect(banner).toHaveText('Shinederu')
+    await expect(banner).toHaveCSS('background-image', /rgb\(106, 17, 203\).*rgb\(37, 117, 252\)/)
+    await expect(page.locator('main')).toHaveCSS('background-color', 'rgb(30, 30, 30)')
+    const title = page.getByRole('heading', { name: 'Bienvenue sur Shinederu' })
+    await expect(title).toHaveCSS('font-family', /Poppins/)
+    expect(await page.evaluate(async () => (await document.fonts.load('700 1em Poppins')).length)).toBeGreaterThan(0)
+    await expect(page.getByRole('heading', {name: 'Les directs'})).toHaveCSS('border-bottom-color', 'rgb(106, 17, 203)')
+    await expect(page.getByRole('heading', {name: 'Les rediffusions'})).toHaveCSS('border-bottom-color', 'rgb(203, 17, 17)')
+    await expect(page.getByRole('button', { name: 'Connexion/Inscription' })).toBeVisible()
+    if (width < 1024) {
+      await page.getByRole('button', { name: 'Ouvrir le menu' }).click()
+      await expect(page.getByRole('button', {name: 'Fermer le menu'})).toHaveAttribute('aria-expanded','true')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Ouvrir le menu' }).click()
+    }
+    await page.getByRole('link', { name: 'Projets', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Mes projets' })).toBeVisible()
+    await expect(page.locator('main .project-card__image')).toHaveCount(4)
+    await expect(page.locator('main .project-card__image').first()).toHaveAttribute('src','/img/dashboard/MelodyQuest.png')
+    await fits(page)
+    expect(mock.errors).toEqual([])
+  })
+}
+
+test('the original announcements carousel wraps around and rejects unsafe links', async ({ page }) => {
+  await fixture(page, 'guest')
+  const announcements = Array.from({length:5}, (_, i) => ({
+    id:i + 1, title:'Annonce '+(i+1), message:'Essai', publishedAt:'2026-12-27T09:00:00Z',
+    buttonLabel:'Voir', buttonLink: i ? '/projects' : 'javascript:alert(1)',
+  }))
+  await page.route('https://api.shinederu.ch/main-site/**', r => r.fulfill({json:{ success:true, data:{announcements} }}))
+  await page.goto('/')
+  await expect(page.locator('main article')).toHaveCount(4)
+  await expect(page.locator('main article').first().locator('a')).toHaveCount(0)
+  await page.getByRole('button', {name:'Précédent'}).click()
+  await expect(page.getByRole('heading', {name:'Annonce 5'})).toBeVisible()
+  await page.getByRole('button', {name:'Suivant'}).click()
+  await expect(page.getByRole('heading', {name:'Annonce 1'})).toBeVisible()
 })

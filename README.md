@@ -4,7 +4,13 @@
 
 Les instructions de cette section priment sur le dossier de référence React conservé plus bas pour la maintenance de l’ancienne version.
 
-Le point d’entrée est src/site/main.ts. Vue 3 et TypeScript strict pilotent les pages publiques, le compte, le tableau de bord et les trois outils d’administration. Le rendu initial de chaque route est pré-généré dans dist/ par scripts/prerender.mjs. Les pages privées ne contiennent aucune donnée personnelle et restent en noindex. Les annonces et la session sont actualisées côté navigateur. Les anciens composants React restent disponibles en source et hors du bundle servi. Les illustrations historiques restent intactes. Les listes chargent de petites icônes et les intégrations externes attendent un clic.
+Le point d’entrée est src/site/main.ts. Vue 3 et TypeScript strict pilotent les pages publiques, le compte, le tableau de bord et les trois outils d’administration. Le rendu initial de chaque route est pré-généré dans dist/ par scripts/prerender.mjs. Les pages privées ne contiennent aucune donnée personnelle et restent en noindex. Les annonces et la session sont actualisées côté navigateur. Les anciens composants React restent disponibles en source et hors du bundle servi. Les illustrations historiques restent intactes. Les illustrations sont chargées à la demande et les intégrations externes attendent un clic.
+
+## Identité visuelle du Hub
+
+Le gabarit Vue reprend le rendu du 5 octobre 2026, commit `2b33d11`. Le bandeau dégradé, les deux barres d’en-tête, le fond anthracite, les textes et les cartes illustrées reprennent la présentation du site d’origine. La feuille `src/index.css` conserve le thème Tailwind. Poppins est distribuée localement avec sa licence. Les lecteurs Twitch et Discord restent chargés à la demande. Le tableau de bord et les formulaires de gestion conservent les droits et le journal introduits lors de la migration.
+
+Pour une maintenance technique, garder la charte, les textes et les illustrations. Comparer à 390 et 1 280 px l’accueil, les projets, le menu, la connexion et les pages de gestion avant publication. Les tests Playwright vérifient la structure, le thème et la navigation.
 
 Le client Auth Core 0.2.0 est fourni par une archive npm figée dans packages/ et vérifiée par le lock. Il garde le profil en mémoire jusqu’au changement de page et interroge me à chaque arrivée. L’API Auth doit accepter les requêtes DELETE en JSON et exposer listCoreAccessHistory. Le tableau /permissions comporte des sections distinctes pour les projets, les rôles, les permissions, les utilisateurs et le journal. Enregistrer un rôle puis appliquer ses permissions séparément. Les confirmations d’e-mail nécessitent un clic explicite. Les liens ont leurs jetons retirés de la barre d’adresse à l’ouverture.
 

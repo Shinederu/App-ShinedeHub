@@ -17,6 +17,7 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@fontsource/poppins": "6.0.0",
     "@lucide/vue": "1.95.0",
     "@shinederu/auth-core": "file:packages/shinederu-auth-core-0.2.0.tgz",
     "vue": "3.5.48"

@@ -1,26 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
-import { ArrowUpRight, Headphones, Monitor, Box, UsersRound } from '@lucide/vue'
+import { computed, onMounted, ref } from 'vue'
+import { ArrowUpRight } from '@lucide/vue'
 import { PUBLIC_PROJECTS } from '@/data/projects'
 import { listPublicAnnouncements } from '@/shared/mainSite/client'
 import type { AnnouncementType } from '@/types/Announcement'
+import { DateTimeFormatter } from '@/utils/DateTimeFormatter'
+import Title from './Title.vue'
+import MorePages from './MorePages.vue'
 
-const props = defineProps<{ page:string }>()
+const props = defineProps<{ page: string }>()
 const youtube = import.meta.env.VITE_YOUTUBE_CHANNEL_LINK
 const twitch = import.meta.env.VITE_TWITCH_CHANNEL_LINK
-const discord = import.meta.env.VITE_DISCORD_INVITE
-const player = ref('')
-const widget = ref(false)
 const posts = ref<AnnouncementType[]>([])
 const error = ref('')
 const loaded = ref(false)
 const pageIndex = ref(0)
-const visible = computed(() => posts.value.slice(pageIndex.value*4, pageIndex.value*4+4))
-const icons = [Headphones, Box, Monitor, UsersRound]
-function openPlayer() { player.value = 'https://player.twitch.tv/?channel=shinederu&parent=' + location.hostname }
+const pageSize = 4
+const totalPages = computed(() => Math.max(1, Math.ceil(posts.value.length / pageSize)))
+const visible = computed(() => posts.value.slice(pageIndex.value * pageSize, (pageIndex.value + 1) * pageSize))
 async function load() {
   const response = await listPublicAnnouncements()
   posts.value = response.data?.announcements ?? []
+  pageIndex.value = 0
   error.value = response.ok ? '' : 'Les annonces sont momentanément indisponibles.'
   loaded.value = true
 }
@@ -28,62 +29,108 @@ onMounted(() => { if (props.page === '/') void load() })
 </script>
 
 <template>
-  <template v-if="page==='/'">
-    <section class="hero">
-      <p class="eyebrow">Le site de Shinederu</p>
-      <h1>On joue ce soir ?</h1>
-      <p>Mes jeux entre amis, mes outils web et les nouvelles des streams, réunis au même endroit.</p>
-      <div class="row"><a class="primary button" href="/projects">Explorer les projets <ArrowUpRight :size="17"/></a><a class="button" href="/community">Rejoindre la communauté</a></div>
+  <template v-if="page === '/'">
+    <section class="mb-8 animate-fade-in-up rounded-xl border border-[#2f2f2f] bg-[#181818] p-5 sm:p-7">
+      <Title title="Bienvenue sur Shinederu" />
+      <p>Ici tu trouveras mes projets, quelques nouvelles, la communauté, et les outils qui naissent quand une idée part un peu trop vite en prototype.</p>
     </section>
-    <div class="grid">
-      <article class="panel"><h2>En direct</h2><p>Je lance parfois un stream pour jouer ou discuter. Les prochains directs sont annoncés sur Discord.</p><a :href="twitch">Rejoindre Twitch ↗</a></article>
-      <article class="panel"><h2>Rediffusions</h2><p>Tu as manqué une soirée ? Les rediffusions et les vidéos restent disponibles sur YouTube.</p><a :href="youtube">Voir les vidéos ↗</a></article>
+
+    <div class="mb-6 inline-block w-full border-b-4 border-[#6b6b6b] pb-8">
+      <div class="grid grid-cols-1 gap-5 sm:gap-8 lg:grid-cols-2">
+        <div class="flex animate-fade-in-up flex-col items-start rounded-lg border-2 border-[#6a11cb] bg-[#10101f] p-5 sm:p-6">
+          <div>
+            <h2 class="mb-2 flex items-center gap-2 border-b-2 border-[#6a11cb] pb-1 text-xl font-bold">
+              Les directs <span class="inline-flex h-3 w-3 animate-pulse rounded-full bg-[#20c70e]" />
+            </h2>
+            <p class="leading-relaxed text-[#f0f0f0]">Il arrive encore que je lance un stream sur Twitch, sans planning fixe et sans grosse annonce. Ce n'est plus mon activité principale, mais ça peut toujours poper pour une soirée chill.</p>
+          </div>
+          <div class="flex w-full justify-center">
+            <a :href="twitch" target="_blank" rel="noopener noreferrer"
+              class="mt-4 rounded-md bg-linear-to-r/srgb from-[#6a11cb] to-[#2575fc] px-5 py-3 font-bold transition-colors duration-200 hover:from-[#7b2bd8] hover:to-[#3d86ff]">Rejoindre Twitch</a>
+          </div>
+        </div>
+        <div class="flex animate-fade-in-up flex-col items-start rounded-lg border-2 border-[#cb1111] bg-[#10101f] p-5 sm:p-6">
+          <div>
+            <h2 class="mb-2 border-b-2 border-[#cb1111] pb-1 text-xl font-bold">Les rediffusions</h2>
+            <p class="leading-relaxed text-[#f0f0f0]">YouTube garde les rediffusions et quelques traces des moments passés. Parfait pour rattraper un live ou juste retomber sur une session qui avait bien tourné.</p>
+          </div>
+          <div class="flex w-full justify-center">
+            <a :href="youtube" target="_blank" rel="noopener noreferrer"
+              class="mt-4 rounded-md bg-linear-to-r/srgb from-[#6a11cb] to-[#2575fc] px-5 py-3 font-bold transition-colors duration-200 hover:from-[#7b2bd8] hover:to-[#3d86ff]">Voir les rediffusions</a>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="row spread"><h2>À la une</h2><div v-if="posts.length>4" class="row"><button :disabled="!pageIndex" @click="pageIndex--">Précédent</button><button :disabled="(pageIndex+1)*4>=posts.length" @click="pageIndex++">Suivant</button></div></div>
-    <div class="grid">
-      <article v-for="item in visible" :key="item.id" class="panel">
-        <small>{{ item.publishedAt.slice(0,10).split('-').reverse().join('.') }}</small>
-        <h3>{{ item.title }}</h3><p class="lines">{{ item.message }}</p>
-        <a v-if="item.buttonLabel && /^(https?:\/\/|\/(?!\/))/.test(item.buttonLink)" :href="item.buttonLink">{{ item.buttonLabel }} ↗</a>
-      </article>
-      <p v-if="error" role="status">{{ error }} <button @click="load">Réessayer</button></p>
-      <p v-else-if="loaded && !posts.length">Aucune annonce pour le moment.</p>
-    </div>
+
+    <section class="mb-4 inline-block w-full">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <Title title="À la une" :size="2" />
+        <div v-if="totalPages > 1" class="flex flex-wrap items-center gap-2">
+          <button class="rounded-md border border-[#3f3f3f] bg-[#121212] px-3 py-1 transition hover:bg-[#1c1c1c]"
+            @click="pageIndex = (pageIndex - 1 + totalPages) % totalPages">Précédent</button>
+          <span class="text-sm text-gray-300" aria-live="polite">Page {{ pageIndex + 1 }}/{{ totalPages }}</span>
+          <button class="rounded-md border border-[#3f3f3f] bg-[#121212] px-3 py-1 transition hover:bg-[#1c1c1c]"
+            @click="pageIndex = (pageIndex + 1) % totalPages">Suivant</button>
+        </div>
+      </div>
+      <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <article v-for="(item, index) in visible" :key="item.id"
+          class="grid min-h-[19rem] grid-rows-[auto_1fr_auto_auto] rounded-lg border-2 bg-[#10101f] px-5 py-4 transition-colors duration-200 sm:min-h-[22rem] sm:px-6"
+          :class="index === 0 ? 'border-[#5f9bff] shadow-[0_0_22px_rgba(37,117,252,0.35)]' : 'border-[#3eda30]'">
+          <Title :title="item.title" :size="3" />
+          <p class="overflow-auto text-left text-white">{{ item.message }}</p>
+          <div class="flex justify-center self-end pb-4">
+            <a v-if="item.buttonLabel && /^(https?:\/\/|\/(?!\/))/.test(item.buttonLink)" :href="item.buttonLink" target="_blank" rel="noopener noreferrer"
+              class="rounded-md bg-linear-to-r/srgb from-[#6a11cb] to-[#2575fc] px-4 py-2.5 font-bold transition-colors duration-200 hover:from-[#7b2bd8] hover:to-[#3d86ff]">
+              {{ item.buttonLabel }}
+            </a>
+          </div>
+          <p class="text-right text-sm text-gray-400">Publié le {{ DateTimeFormatter(item.publishedAt) }}</p>
+        </article>
+      </div>
+      <p v-if="error" class="mt-4 text-gray-300" role="status">
+        {{ error }} <button class="text-indigo-300 underline" @click="load">Réessayer</button>
+      </p>
+      <p v-else-if="loaded && !posts.length" class="mt-4 text-gray-300">Aucune annonce à afficher en ce moment.</p>
+    </section>
   </template>
-  <template v-else-if="page==='/projects'">
-    <p class="eyebrow">Shinede</p><h1>Mes projets</h1>
-    <p>Du jeu entre amis aux outils du quotidien, voici les projets que je développe.</p>
-    <div class="grid">
-      <component :is="project.href ? 'a' : 'article'" v-for="(project,index) in PUBLIC_PROJECTS" :key="project.id" :href="project.href" class="panel project">
-        <div class="row spread"><component :is="icons[index]" :size="34"/><small>{{ project.access }}</small></div>
-        <h2>{{ project.name }}</h2><p>{{ project.description }}</p>
-        <span v-if="project.href">Ouvrir le projet ↗</span>
-      </component>
-    </div>
-  </template>
-  <template v-else-if="page==='/channels'">
-    <h1>Les chaînes</h1>
-    <article class="panel"><h2>Twitch</h2><p>Pas de planning fixe. Un live peut encore apparaître sans prévenir pour une soirée entre amis.</p>
-      <iframe v-if="player" class="stream" title="Lecteur Twitch" :src="player" allowfullscreen/>
-      <div class="row"><button v-if="!player" @click="openPlayer">Charger le lecteur Twitch</button><a :href="twitch">Voir la chaîne Twitch ↗</a></div>
-    </article>
-    <article class="panel"><h2>YouTube</h2><p>Retrouve les rediffusions et quelques souvenirs des soirées passées.</p><a :href="youtube">Voir la chaîne YouTube ↗</a></article>
-  </template>
-  <template v-else-if="page==='/community'">
-    <h1>La communauté</h1>
-    <article class="panel"><h2>Rejoins le Discord</h2><p>Suis les annonces des lives et des projets, partage tes idées ou passe simplement dire coucou.</p>
-      <div class="row"><a :href="discord" class="primary button">Rejoindre le Discord ↗</a><button v-if="!widget" @click="widget=true">Charger le widget Discord</button></div>
-      <iframe v-if="widget" title="Widget Discord" width="340" height="500" src="https://discord.com/widget?id=539000723023724545&amp;theme=dark"/>
-    </article>
-  </template>
-  <template v-else>
-    <p class="eyebrow">À propos</p><h1>Salut, moi c’est Shinederu</h1>
-    <p>Ou Théo pour les amis. Je suis Suisse, avec un CFC d’informaticien en poche, un humour parfois discutable et une tendance à transformer un délire en mini-projet.</p>
-    <div class="grid">
-      <article class="panel"><h2>Le pseudo</h2><p>Tout est parti d’une réponse entendue pendant le Quiz du Grenier au ZEvent 2020, autour de Splinter en japonais. Le son était moche mais stylé, alors c’est resté, avec une petite retouche.</p></article>
-      <article class="panel"><h2>Les projets</h2><p>En première année d’apprentissage, MelodyQuest tournait dans un terminal avec Java, des fichiers .wav et un start.bat. Aujourd’hui, on y joue dans le navigateur.</p><a href="/projects">Découvrir les projets →</a></article>
-      <article class="panel"><h2>Les soirées</h2><p>Je streame moins souvent, mais j’aime toujours ces soirées sans planning, entre blagues nulles et discussions tranquilles. Côté jeux, Genshin Impact, Honkai, Minecraft et Vampire Survivors reviennent souvent.</p><a href="/channels">Voir mes chaînes →</a></article>
-      <article class="panel"><h2>Les références</h2><p>Kaamelott, Kaeloo, Guzz Prod, Wankil à l’ancienne, les sagas MP3, les films d’animation et les petites découvertes sur YouTube.</p></article>
-    </div>
-  </template>
+
+  <div v-else-if="page === '/projects'" class="mx-auto grid w-full max-w-5xl gap-6 sm:gap-8">
+    <section class="text-left">
+      <Title title="Mes projets" />
+      <p class="max-w-3xl leading-relaxed text-gray-300">
+        Du jeu entre amis aux outils du quotidien, retrouve ici les projets que je développe.
+        Choisis celui qui t’intéresse et découvre ce qu’il propose.
+      </p>
+    </section>
+    <ul class="grid gap-4 sm:gap-5" aria-label="Les projets de Shinederu">
+      <li v-for="(project, index) in PUBLIC_PROJECTS" :key="project.id">
+        <component :is="project.href ? 'a' : 'article'" :href="project.href"
+          :aria-label="project.href ? 'Ouvrir ' + project.name : undefined"
+          :aria-labelledby="!project.href ? project.id + '-title' : undefined"
+          :aria-describedby="project.href ? project.id + '-description' : undefined"
+          class="project-card grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3 rounded-xl border border-[#383344] bg-[#18171f] p-4 text-left sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-x-6 sm:p-5"
+          :class="project.href ? 'project-card--available' : 'project-card--unavailable'">
+          <div class="col-start-1 row-start-1 size-18 overflow-hidden rounded-lg border border-[#3b3549] bg-[#222222] sm:row-span-3 sm:size-36">
+            <img :src="project.image" alt="" width="144" height="144" :loading="index === 0 ? 'eager' : 'lazy'" decoding="async" class="project-card__image h-full w-full object-cover">
+          </div>
+          <div class="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+            <h2 :id="project.id + '-title'" class="text-xl font-extrabold tracking-tight text-[#f0f0f0] sm:text-2xl">{{ project.name }}</h2>
+            <span class="rounded-full border px-2.5 py-1 text-xs font-medium"
+              :class="project.access === 'Sans compte' ? 'border-[#3eda30]/30 bg-[#3eda30]/10 text-green-200' :
+                project.href ? 'border-[#8f6bff]/30 bg-[#8f6bff]/10 text-indigo-200' : 'border-amber-300/30 bg-amber-300/10 text-amber-200'">
+              {{ project.access }}
+            </span>
+          </div>
+          <p :id="project.id + '-description'" class="col-span-2 text-sm leading-relaxed text-gray-300 sm:col-span-1 sm:col-start-2 sm:row-start-2 sm:text-base">{{ project.description }}</p>
+          <span class="col-span-2 flex items-center gap-1.5 text-sm font-semibold text-indigo-200 sm:col-span-1 sm:col-start-2 sm:row-start-3">
+            <template v-if="project.href">Ouvrir le projet <ArrowUpRight :size="18" aria-hidden="true" /></template>
+            <template v-else>À suivre</template>
+          </span>
+        </component>
+      </li>
+    </ul>
+    <p class="text-left text-sm leading-relaxed text-gray-400">Tu peux découvrir tous les projets ici sans te connecter. Certains outils restent réservés aux comptes autorisés.</p>
+  </div>
+  <MorePages v-else :page="page" />
 </template>

@@ -1,6 +1,8 @@
 # AGENTS - App-ShinedeHub
 
-## Version du 27 décembre 2026
+## Version du 28 décembre 2026
+
+Préserver le visuel historique de Shinederu, y compris les titres, illustrations et composants de navigation, lors des migrations techniques. La référence graphique est la version du 5 octobre 2026. Les vues maintenues sont celles de Vue 3.
 
 Le site actuel utilise Vue 3, TypeScript strict et Vite. Lire le README et intervenir dans src/site. Contrôler aussi les pages générées par scripts/prerender.mjs, exécuter npm test après le build et livrer les sous-dossiers HTML de dist/. Les consignes relatives aux fichiers React ci-dessous concernent la version précédente.
 

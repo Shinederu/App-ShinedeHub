@@ -3,6 +3,12 @@ import { render, routeSeo } from '../dist-ssr/prerender.js'
 
 const source = await readFile('dist/index.html', 'utf8')
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
+// Keep the license alongside the local font files, independent of CSS minification.
+const poppinsLicense = await readFile('node_modules/@fontsource/poppins/LICENSE', 'utf8')
+await writeFile('dist/assets/poppins-license.html',
+  '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex">'
+  + '<title>Poppins · SIL Open Font License</title><pre>' + escape(poppinsLicense) + '</pre></html>')
+
 for (const [path, seo] of Object.entries(routeSeo)) {
   const canonical = 'https://shinederu.ch' + path
   const schema = seo.structuredData?.length ? '<script id="shinederu-route-structured-data" type="application/ld+json">'

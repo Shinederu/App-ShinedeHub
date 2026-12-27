@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
+import { DateTimeFormatter } from '@/utils/DateTimeFormatter'
+import Title from './Title.vue'
 import { createAnnouncement, deleteAnnouncement, listAnnouncementsAdmin, updateAnnouncement } from '@/shared/mainSite/client'
 import type { AnnouncementType } from '@/types/Announcement'
 import { busy, run, unwrap } from './session'
 const empty = () => ({title:'',message:'',buttonLabel:'',buttonLink:'',publishedAt:''})
 const form = ref(empty())
+const titleField = ref<HTMLInputElement>()
+const inputClass = 'min-w-0 rounded-md border border-gray-700 bg-[#202020] p-2 text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500'
+const primary = 'rounded-md bg-indigo-600 px-3 py-2 transition hover:bg-indigo-500 disabled:opacity-60'
 const id = ref(0)
 const entries = ref<AnnouncementType[]>([])
 async function load() { entries.value = unwrap(await listAnnouncementsAdmin())?.announcements ?? [] }
@@ -15,6 +20,7 @@ function edit(item?:AnnouncementType) {
     title:item.title, message:item.message, buttonLabel:item.buttonLabel, buttonLink:item.buttonLink,
     publishedAt:item.publishedAt.replace(' ','T').slice(0,16),
   } : empty()
+  if (item) void nextTick(() => titleField.value?.focus())
 }
 function save() {
   void run(async () => {
@@ -33,22 +39,53 @@ function remove(item:AnnouncementType) {
 }
 </script>
 <template>
-  <h1>Annonces</h1>
-  <div class="grid">
-    <form class="panel" @submit.prevent="save">
-      <h2>{{ id?'Modifier la publication':'Nouvelle publication' }}</h2>
-      <label>Titre<input v-model.trim="form.title" required maxlength="160"></label>
-      <label>Texte<textarea v-model="form.message" rows="6" required maxlength="5000"/></label>
-      <label>Libellé du bouton<input v-model.trim="form.buttonLabel" maxlength="120"></label>
-      <label>Lien du bouton<input v-model.trim="form.buttonLink" maxlength="1024"></label>
-      <label>Publication<input v-model="form.publishedAt" type="datetime-local"></label>
-      <div class="row"><button class="primary" :disabled="busy">Enregistrer</button><button v-if="id" type="button" @click="edit()">Annuler</button></div>
-    </form>
-    <section class="stack">
-      <article v-for="entry in entries" :key="entry.id" class="panel">
-        <small>{{ entry.publishedAt }}</small><h3>{{ entry.title }}</h3><p>{{ entry.message }}</p>
-        <div class="row"><button :disabled="busy" @click="edit(entry)">Modifier</button><button class="danger" :disabled="busy" @click="remove(entry)">Supprimer</button></div>
-      </article>
+  <div class="w-full min-w-0 [overflow-wrap:anywhere]">
+    <Title :size="1" title="Gestion des annonces" />
+    <p class="text-gray-300">Création, édition et suppression des annonces visibles sur l'accueil.</p>
+
+    <section class="mt-6 rounded-xl border border-[#2f2f2f] bg-[#181818] p-5 text-left max-[360px]:p-4">
+      <Title :size="3" :title="id ? 'Modifier une annonce' : 'Nouvelle annonce'" />
+      <form class="mt-2 grid grid-cols-1 gap-3" @submit.prevent="save">
+        <input ref="titleField" v-model.trim="form.title" aria-label="Titre" placeholder="Titre"
+          :class="inputClass" maxlength="160" required />
+        <textarea v-model="form.message" aria-label="Texte" placeholder="Texte de l'annonce"
+          :class="inputClass" class="min-h-36" maxlength="5000" required />
+        <div class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
+          <input v-model.trim="form.buttonLabel" aria-label="Libellé du bouton"
+            placeholder="Libellé du bouton (optionnel)" :class="inputClass" maxlength="120" />
+          <input v-model.trim="form.buttonLink" aria-label="Lien du bouton"
+            placeholder="Lien du bouton (optionnel)" :class="inputClass" maxlength="1024" />
+        </div>
+        <label class="min-w-0">
+          <span class="mb-1 block text-sm text-gray-300">Date de publication</span>
+          <input v-model="form.publishedAt" type="datetime-local" :class="inputClass" class="max-w-full scheme-dark" />
+        </label>
+        <div class="flex flex-wrap gap-3">
+          <button :disabled="busy" :class="primary">{{ id ? 'Mettre à jour' : 'Créer' }}</button>
+          <button type="button" :disabled="busy" class="rounded-md bg-gray-700 px-3 py-2 transition hover:bg-gray-600 disabled:opacity-60"
+            @click="edit()">{{ id ? 'Annuler' : 'Réinitialiser' }}</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="mt-8 rounded-xl border border-[#2f2f2f] bg-[#181818] p-5 text-left max-[360px]:p-4">
+      <Title :size="3" title="Annonces existantes" />
+      <p v-if="!entries.length" role="status">{{ busy ? 'Chargement…' : 'Aucune annonce pour le moment.' }}</p>
+      <div v-else class="grid grid-cols-1 gap-4">
+        <article v-for="entry in entries" :key="entry.id" class="min-w-0 rounded-lg border border-[#2f2f2f] bg-[#141414] p-4">
+          <h3 class="text-xl font-bold">{{ entry.title }}</h3>
+          <p class="mt-2 whitespace-pre-wrap text-gray-200">{{ entry.message }}</p>
+          <p v-if="entry.publishedAt" class="mt-3 text-sm text-gray-400">Publié le {{ DateTimeFormatter(entry.publishedAt) }}</p>
+          <p v-if="entry.buttonLabel && entry.buttonLink" class="mt-1 text-sm text-blue-300">
+            {{ entry.buttonLabel }} ({{ entry.buttonLink }})
+          </p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <button :disabled="busy" :class="primary" @click="edit(entry)">Modifier</button>
+            <button :disabled="busy" class="rounded-md bg-red-700 px-3 py-2 transition hover:bg-red-600 disabled:opacity-60"
+              @click="remove(entry)">Supprimer</button>
+          </div>
+        </article>
+      </div>
     </section>
   </div>
 </template>
