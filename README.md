@@ -476,7 +476,6 @@ Variables par nom:
 - `VITE_TWITCH_CHANNEL_LINK`
 - `VITE_YOUTUBE_CHANNEL_LINK`
 - `VITE_YOUTUBE_CHANNEL_ID`
-- `VITE_YOUTUBE_API_KEY`
 - `VITE_DISCORD_INVITE`
 
 Les anciens noms `VITE_SHINEDERU_*` sont lus en fallback par compatibilite, mais

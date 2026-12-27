@@ -241,7 +241,6 @@ Variables attendues par nom:
 - `VITE_TWITCH_CHANNEL_LINK`
 - `VITE_YOUTUBE_CHANNEL_LINK`
 - `VITE_YOUTUBE_CHANNEL_ID`
-- `VITE_YOUTUBE_API_KEY`
 - `VITE_DISCORD_INVITE`
 
 Ne pas recopier les valeurs dans une reponse ou une doc publique.
