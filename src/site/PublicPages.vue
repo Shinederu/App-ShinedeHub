@@ -16,13 +16,25 @@ const error = ref('')
 const loaded = ref(false)
 const pageIndex = ref(0)
 const pageSize = 4
-const totalPages = computed(() => Math.max(1, Math.ceil(posts.value.length / pageSize)))
-const visible = computed(() => posts.value.slice(pageIndex.value * pageSize, (pageIndex.value + 1) * pageSize))
-async function load() {
-  const response = await listPublicAnnouncements()
-  posts.value = response.data?.announcements ?? []
-  pageIndex.value = 0
-  error.value = response.ok ? '' : 'Les annonces sont momentanément indisponibles.'
+const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
+const pending = ref(false)
+let requestedPage = 0
+async function load(page = 0) {
+  if (pending.value) return
+  requestedPage = page
+  pending.value = true
+  const response = await listPublicAnnouncements(pageSize, page * pageSize)
+  pending.value = false
+  if (!response.ok || !response.data) {
+    error.value = 'Les annonces sont momentanément indisponibles.'
+    return
+  }
+  if (page && !response.data.announcements.length) return void load(0)
+  posts.value = response.data.announcements
+  total.value = response.data.total
+  pageIndex.value = page
+  error.value = ''
   loaded.value = true
 }
 onMounted(() => { if (props.page === '/') void load() })
@@ -67,14 +79,14 @@ onMounted(() => { if (props.page === '/') void load() })
         <Title title="À la une" :size="2" />
         <div v-if="totalPages > 1" class="flex flex-wrap items-center gap-2">
           <button class="rounded-md border border-[#3f3f3f] bg-[#121212] px-3 py-1 transition hover:bg-[#1c1c1c]"
-            @click="pageIndex = (pageIndex - 1 + totalPages) % totalPages">Précédent</button>
+            :disabled="pending" @click="load((pageIndex - 1 + totalPages) % totalPages)">Précédent</button>
           <span class="text-sm text-gray-300" aria-live="polite">Page {{ pageIndex + 1 }}/{{ totalPages }}</span>
           <button class="rounded-md border border-[#3f3f3f] bg-[#121212] px-3 py-1 transition hover:bg-[#1c1c1c]"
-            @click="pageIndex = (pageIndex + 1) % totalPages">Suivant</button>
+            :disabled="pending" @click="load((pageIndex + 1) % totalPages)">Suivant</button>
         </div>
       </div>
       <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <article v-for="(item, index) in visible" :key="item.id"
+        <article v-for="(item, index) in posts" :key="item.id"
           class="grid min-h-[19rem] grid-rows-[auto_1fr_auto_auto] rounded-lg border-2 bg-[#10101f] px-5 py-4 transition-colors duration-200 sm:min-h-[22rem] sm:px-6"
           :class="index === 0 ? 'border-[#5f9bff] shadow-[0_0_22px_rgba(37,117,252,0.35)]' : 'border-[#3eda30]'">
           <Title :title="item.title" :size="3" />
@@ -89,7 +101,7 @@ onMounted(() => { if (props.page === '/') void load() })
         </article>
       </div>
       <p v-if="error" class="mt-4 text-gray-300" role="status">
-        {{ error }} <button class="text-indigo-300 underline" @click="load">Réessayer</button>
+        {{ error }} <button class="text-indigo-300 underline" :disabled="pending" @click="load(requestedPage)">Réessayer</button>
       </p>
       <p v-else-if="loaded && !posts.length" class="mt-4 text-gray-300">Aucune annonce à afficher en ce moment.</p>
     </section>

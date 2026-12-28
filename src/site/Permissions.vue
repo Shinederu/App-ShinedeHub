@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import Title from './Title.vue'
-import { auth, busy, envelope, refresh, run, unwrap } from './session'
+import { auth, envelope, refresh, run, unwrap, usePageLoader } from './session'
+
+const { read, busy, issue } = usePageLoader()
 
 type Project = { id:number; name:string; code:string; description:string; is_active:boolean }
 type Role = { id:number; project_id:number; label:string; role_key:string; sort_order:number; description:string; is_active:boolean; permission_ids:number[] }
@@ -47,23 +49,33 @@ watch(project,()=>{
   right.value = newRight()
   projectForm.value = project.value ? {...project.value} : newProject()
 })
-async function load() {
-  data.value = envelope<Overview>(await auth.invoke('GET','listCoreAccess'))
-  selected.value ||= data.value.projects.find(item=>item.code==='core')?.id ?? data.value.projects[0]?.id ?? 0
-  uid.value ||= data.value.users[0]?.id ?? 0
-  loaded.value = true
+function load() {
+  return read(async () => {
+    const overview = envelope<Overview>(await auth.invoke('GET', 'listCoreAccess', { compact: 1 }))
+    if (![overview.projects, overview.roles, overview.permissions, overview.users].every(Array.isArray)) {
+      throw new Error('Catalogue incomplet.')
+    }
+    return overview
+  }, overview => {
+    data.value = overview
+    selected.value ||= overview.projects.find(item => item.code === 'core')?.id ?? overview.projects[0]?.id ?? 0
+    uid.value ||= overview.users[0]?.id ?? 0
+    loaded.value = true
+  })
 }
-onMounted(()=>run(load))
+onMounted(load)
 
 function historyPage(older=false) {
-  void run(async ()=>{
-    const entries = envelope<History>(await auth.invoke('GET','listCoreAccessHistory',older ? {before:history.value.next} : {}))
+  return read(async () => envelope<History>(await auth.invoke('GET', 'listCoreAccessHistory',
+    older ? {before:history.value.next} : {})), entries => {
     history.value = {items:older ? [...history.value.items,...entries.items] : entries.items,next:entries.next}
   })
 }
 function go(name:string) {
   tab.value = name
-  if (name==='Historique') historyPage()
+  issue.value = ''
+  if (name === 'Historique') void historyPage()
+  else if (!loaded.value) void load()
 }
 function save(action:string,payload:Record<string,unknown>) {
   void run(async ()=>{
@@ -71,11 +83,23 @@ function save(action:string,payload:Record<string,unknown>) {
     unwrap(result)
     const changed = (result.data as {data?:{role?:Role; project?:Project; permission?:Permission}})?.data
     if (changed?.project) selected.value = changed.project.id
-    await load()
+    if (action.startsWith('setCore')) unwrap(await refresh())
+    if (!await load()) return false
     if (changed?.role) chooseRole(changed.role.id)
     if (changed?.permission) chooseRight(changed.permission.id)
-    if (action.startsWith('setCore')) unwrap(await refresh())
-  }, 'Modification enregistrée.')
+  }, 'Modification enregistrée.', true)
+}
+function saveProject() {
+  const { id, code, name, description, is_active } = projectForm.value
+  save('saveCoreProject', { id, code, name, description, is_active })
+}
+function saveRole() {
+  const { id, project_id, role_key, label, sort_order, description, is_active } = role.value
+  save('saveCoreRole', { id, project_id, role_key, label, sort_order, description, is_active })
+}
+function savePermission() {
+  const { id, project_id, permission_key, label, description, is_active } = right.value
+  save('saveCorePermission', { id, project_id, permission_key, label, description, is_active })
 }
 function chooseRole(id:number) {
   const current = roles.value.find(item=>item.id===id)
@@ -99,7 +123,11 @@ function summarize(value:unknown) {
         :class="tab===item ? primary : secondary" class="text-sm" @click="go(item)">{{ item }}</button>
     </nav>
 
-    <section v-if="tab==='Historique'" class="mt-6" :class="panel">
+    <p v-if="issue" role="alert" class="mt-6 text-red-200">
+      {{ issue }}
+      <button :class="secondary" :disabled="busy" @click="tab === 'Historique' ? historyPage() : load()">Réessayer</button>
+    </p>
+    <section v-else-if="tab==='Historique'" class="mt-6" :class="panel">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <Title :size="3" :level="2" title="Historique des accès" />
         <button :class="secondary" :disabled="busy" @click="historyPage()">Actualiser</button>
@@ -150,7 +178,7 @@ function summarize(value:unknown) {
           <Title :size="3" :level="2" :title="projectForm.id ? 'Modifier' : 'Nouveau projet'" />
           <button :class="secondary" :disabled="busy" aria-label="Nouveau projet" @click="projectForm=newProject()">Nouveau</button>
         </div>
-        <form class="grid grid-cols-1 gap-3" @submit.prevent="save('saveCoreProject',projectForm)">
+        <form class="grid grid-cols-1 gap-3" @submit.prevent="saveProject">
           <input v-model.trim="projectForm.code" aria-label="Code" placeholder="Code" :class="field" :disabled="!!projectForm.id" required maxlength="64" />
           <input v-model.trim="projectForm.name" aria-label="Nom" placeholder="Nom" :class="field" required maxlength="120" />
           <textarea v-model.trim="projectForm.description" aria-label="Description" placeholder="Description"
@@ -169,7 +197,7 @@ function summarize(value:unknown) {
           <Title :size="3" :level="2" :title="role.id ? 'Rôle' : 'Nouveau rôle'" />
           <button :class="secondary" :disabled="busy" aria-label="Nouveau rôle" @click="chooseRole(0)">Nouveau</button>
         </div>
-        <form class="grid grid-cols-1 gap-3" @submit.prevent="save('saveCoreRole',role)">
+        <form class="grid grid-cols-1 gap-3" @submit.prevent="saveRole">
           <label class="min-w-0">
             <span :class="caption">Projet</span>
             <select v-model="selected" :class="field" :disabled="busy">
@@ -221,7 +249,7 @@ function summarize(value:unknown) {
           <Title :size="3" :level="2" :title="right.id ? 'Permission' : 'Nouvelle permission'" />
           <button :class="secondary" :disabled="busy" aria-label="Nouvelle permission" @click="chooseRight(0)">Nouveau</button>
         </div>
-        <form class="grid grid-cols-1 gap-3" @submit.prevent="save('saveCorePermission',right)">
+        <form class="grid grid-cols-1 gap-3" @submit.prevent="savePermission">
           <label class="min-w-0">
             <span :class="caption">Projet</span>
             <select v-model="selected" :class="field" :disabled="busy">

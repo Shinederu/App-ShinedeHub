@@ -4,7 +4,8 @@ import { DateTimeFormatter } from '@/utils/DateTimeFormatter'
 import Title from './Title.vue'
 import { createAnnouncement, deleteAnnouncement, listAnnouncementsAdmin, updateAnnouncement } from '@/shared/mainSite/client'
 import type { AnnouncementType } from '@/types/Announcement'
-import { busy, run, unwrap } from './session'
+import { run, unwrap, usePageLoader } from './session'
+const { read, busy, issue } = usePageLoader()
 const empty = () => ({title:'',message:'',buttonLabel:'',buttonLink:'',publishedAt:''})
 const form = ref(empty())
 const titleField = ref<HTMLInputElement>()
@@ -12,8 +13,11 @@ const inputClass = 'min-w-0 rounded-md border border-gray-700 bg-[#202020] p-2 t
 const primary = 'rounded-md bg-indigo-600 px-3 py-2 transition hover:bg-indigo-500 disabled:opacity-60'
 const id = ref(0)
 const entries = ref<AnnouncementType[]>([])
-async function load() { entries.value = unwrap(await listAnnouncementsAdmin())?.announcements ?? [] }
-onMounted(() => run(load))
+function load() {
+  return read(async () => unwrap(await listAnnouncementsAdmin())?.announcements ?? [],
+    announcements => { entries.value = announcements })
+}
+onMounted(load)
 function edit(item?:AnnouncementType) {
   id.value = item?.id ?? 0
   form.value = item ? {
@@ -26,16 +30,16 @@ function save() {
   void run(async () => {
     unwrap(await (id.value ? updateAnnouncement(id.value, form.value) : createAnnouncement(form.value)))
     edit()
-    await load()
-  }, 'Annonce enregistrée.')
+    return load()
+  }, 'Annonce enregistrée.', true)
 }
 function remove(item:AnnouncementType) {
   if (!window.confirm('Supprimer « '+item.title+' » ?')) return
   void run(async () => {
     unwrap(await deleteAnnouncement(item.id))
     if (id.value===item.id) edit()
-    await load()
-  }, 'Annonce supprimée.')
+    return load()
+  }, 'Annonce supprimée.', true)
 }
 </script>
 <template>
@@ -70,7 +74,10 @@ function remove(item:AnnouncementType) {
 
     <section class="mt-8 rounded-xl border border-[#2f2f2f] bg-[#181818] p-5 text-left max-[360px]:p-4">
       <Title :size="3" title="Annonces existantes" />
-      <p v-if="!entries.length" role="status">{{ busy ? 'Chargement…' : 'Aucune annonce pour le moment.' }}</p>
+      <p v-if="issue" role="alert" class="text-red-200">
+        {{ issue }} <button class="underline" :disabled="busy" @click="load">Réessayer</button>
+      </p>
+      <p v-else-if="!entries.length" role="status">{{ busy ? 'Chargement…' : 'Aucune annonce pour le moment.' }}</p>
       <div v-else class="grid grid-cols-1 gap-4">
         <article v-for="entry in entries" :key="entry.id" class="min-w-0 rounded-lg border border-[#2f2f2f] bg-[#141414] p-4">
           <h3 class="text-xl font-bold">{{ entry.title }}</h3>

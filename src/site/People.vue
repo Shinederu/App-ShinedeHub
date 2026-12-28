@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { Ban, Camera, KeyRound, RefreshCw, Save, Search, Settings, ShieldCheck, UserCheck, UsersRound } from '@lucide/vue'
 import { DateTimeFormatter } from '@/utils/DateTimeFormatter'
 import Title from './Title.vue'
-import { auth, admin, busy, envelope, run, user } from './session'
+import { auth, admin, busy as submitting, envelope, refresh, run, unwrap, user, usePageLoader } from './session'
 import type { AuthUser } from '@shinederu/auth-core'
 
 type Account = AuthUser & { id: number; username: string; email: string; is_banned: boolean; banned_at?: string; ban_reason?: string; email_verified: boolean }
+type Stats = {total:number; verified:number; blocked:number; admins:number; latest:Pick<Account,'id'|'username'|'created_at'> | null}
+type Directory = {users:Account[]; total:number; stats:Stats; limit:number; offset:number}
+const { read, cancel, issue, busy } = usePageLoader()
+const limit = 50
+const total = ref(0)
+const offset = ref(0)
 const people = ref<Account[]>([])
+const stats = ref<Stats>({total:0, verified:0, blocked:0, admins:0, latest:null})
 const selected = ref(0)
 const name = ref('')
 const reason = ref('')
@@ -29,13 +36,6 @@ const badge = 'inline-block rounded-sm px-2 py-1 text-xs'
 
 const granted = (v: unknown) => v === true || v === 1 || v === '1'
 const isAdmin = (item: Account) => granted(item.is_admin) || granted(item.project_access?.is_global_admin)
-const stats = computed(() => ({
-  verified: people.value.filter(item => item.email_verified).length,
-  blocked: people.value.filter(item => item.is_banned).length,
-  admins: people.value.filter(isAdmin).length,
-  latest: people.value.reduce<Account | undefined>((latest, account) =>
-    !latest || (account.created_at ?? '') > (latest.created_at ?? '') ? account : latest, undefined),
-}))
 function permissions(item: Account) {
   const chips = new Set<string>()
   if (isAdmin(item)) chips.add('Core.super_admin')
@@ -45,18 +45,6 @@ function permissions(item: Account) {
   return [...chips].sort((a,b) => a.localeCompare(b))
 }
 const rows = computed(() => people.value.map(item => ({ item, chips: permissions(item) })))
-const filtered = computed(() => {
-  const query = search.value.trim().toLowerCase()
-  return rows.value.filter(({ item, chips }) => {
-    const haystack = [item.username, item.email, '#' + item.id, ...chips].join(' ').toLowerCase()
-    if (!haystack.includes(query)) return false
-    if (filter.value === 'verified') return item.email_verified
-    if (filter.value === 'pending') return !item.email_verified
-    if (filter.value === 'blocked') return item.is_banned
-    if (filter.value === 'admin') return isAdmin(item)
-    return true
-  })
-})
 const target = computed(() => people.value.find(item => item.id===selected.value))
 function select(item: Account) {
   selected.value = item.id
@@ -64,13 +52,40 @@ function select(item: Account) {
   reason.value = item.ban_reason ?? ''
   password.value = repeat.value = ''
 }
-function load() {
-  void run(async () => {
-    people.value = envelope<{users:Account[]}>(await auth.listUsers()).users
+async function fetchPage(start: number): Promise<Directory> {
+  const result = envelope<Directory>(await auth.invoke('POST', 'listUsers', {
+    limit, offset: start, search: search.value.trim(), filter: filter.value,
+  }))
+  if (!Array.isArray(result.users) || !result.stats || !Number.isInteger(result.total)) {
+    throw new Error('Annuaire incomplet.')
+  }
+  return result
+}
+function load(start = offset.value) {
+  return read(() => fetchPage(start), page => {
+    if (start > 0 && start >= page.total) {
+      void load(Math.max(0, Math.floor((page.total - 1) / limit) * limit))
+      return
+    }
+    offset.value = page.offset
+    total.value = page.total
+    stats.value = page.stats
+    people.value = page.users
     if (target.value) select(target.value)
+    else selected.value = 0
   })
 }
-onMounted(load)
+onMounted(() => load())
+watch([search, filter], ([, kind], [, oldKind], cleanup) => {
+  cancel()
+  selected.value = 0
+  password.value = repeat.value = ''
+  offset.value = 0
+  people.value = []
+  total.value = 0
+  const timer = window.setTimeout(() => void load(0), kind === oldKind ? 250 : 0)
+  cleanup(() => window.clearTimeout(timer))
+})
 function update(payload:Record<string,unknown>|FormData) {
   const id = selected.value
   void run(async () => {
@@ -78,8 +93,16 @@ function update(payload:Record<string,unknown>|FormData) {
       ? await auth.invoke('POST','updateUserAvatarAdmin',payload)
       : await auth.invoke('PUT','updateUserAdmin',{userId:id,...payload})
     const account = envelope<{user: Account}>(result).user
-    people.value = people.value.map(item=>item.id===id ? account : item)
-    select(account)
+    if (Number(user.value?.id) === id && (payload instanceof FormData || 'username' in payload)) {
+      unwrap(await refresh())
+    }
+    if (payload instanceof FormData || 'password' in payload) {
+      people.value = people.value.map(item => item.id === id ? account : item)
+      select(account)
+    } else {
+      // A rename or a block can change the result set and the global totals.
+      return load()
+    }
   }, 'Compte mis à jour.')
 }
 function toggleBan() {
@@ -108,7 +131,7 @@ function avatar(event:Event) {
         <p class="mt-2 text-gray-300">Annuaire des comptes, état email et accès projet.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button :class="secondary" :disabled="busy" @click="load"><RefreshCw :size="16" /> Recharger</button>
+        <button :class="secondary" :disabled="busy" @click="load()"><RefreshCw :size="16" /> Recharger</button>
         <a v-if="admin" href="/permissions" :class="primary"><ShieldCheck :size="16" /> Permissions</a>
       </div>
     </div>
@@ -116,7 +139,7 @@ function avatar(event:Event) {
     <section aria-label="Statistiques" class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <div :class="panel" class="p-4">
         <p class="text-sm text-gray-400">Comptes</p>
-        <p class="mt-2 flex items-center gap-2 text-3xl font-bold"><UsersRound :size="24" /> {{ people.length }}</p>
+        <p class="mt-2 flex items-center gap-2 text-3xl font-bold"><UsersRound :size="24" /> {{ stats.total }}</p>
       </div>
       <div :class="panel" class="p-4">
         <p class="text-sm text-gray-400">Emails vérifiés</p>
@@ -136,16 +159,16 @@ function avatar(event:Event) {
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
         <label class="relative block min-w-0">
           <Search class="absolute top-1/2 left-3 -translate-y-1/2 text-gray-500" :size="18" />
-          <input v-model="search" type="search" aria-label="Rechercher" placeholder="Rechercher par pseudo, email, ID ou rôle"
+          <input v-model="search" type="search" maxlength="255" :disabled="submitting" aria-label="Rechercher" placeholder="Rechercher par pseudo, email, ID ou rôle"
             class="w-full min-w-0 rounded-md border border-gray-700 bg-[#202020] py-2 pr-3 pl-10 text-white focus:outline-hidden focus:ring-2 focus:ring-indigo-500" />
         </label>
         <div class="flex flex-wrap gap-2" role="group" aria-label="Filtrer">
-          <button v-for="(label,key) in filters" :key="key" :aria-pressed="filter===key"
+          <button v-for="(label,key) in filters" :key="key" :aria-pressed="filter===key" :disabled="submitting"
             :class="filter===key ? primary : secondary" @click="filter=key">{{ label }}</button>
         </div>
       </div>
       <p v-if="search || filter !== 'all'" class="mt-3 text-sm text-gray-400" role="status">
-        {{ filtered.length }} sur {{ people.length }} comptes
+        {{ total }} sur {{ stats.total }} comptes
       </p>
       <p v-else-if="stats.latest" class="mt-3 text-sm text-gray-400">
         Dernier compte : <span class="text-gray-200">{{ stats.latest.username }}</span>
@@ -154,7 +177,15 @@ function avatar(event:Event) {
     </section>
 
     <section :class="panel" class="mt-6 p-4 sm:p-6">
-      <p v-if="!filtered.length" role="status">{{ busy ? 'Chargement…' : 'Aucun compte trouvé.' }}</p>
+      <nav v-if="total > limit" class="mb-4 flex flex-wrap items-center gap-3" aria-label="Pages de l’annuaire">
+        <button :class="secondary" :disabled="busy || offset === 0" @click="load(offset - limit)">Précédent</button>
+        <span aria-live="polite">{{ offset + 1 }}–{{ offset + people.length }} sur {{ total }}</span>
+        <button :class="secondary" :disabled="busy || offset + limit >= total" @click="load(offset + limit)">Suivant</button>
+      </nav>
+      <p v-if="issue" role="alert" class="text-red-200">
+        {{ issue }} <button :class="secondary" :disabled="busy" @click="load()">Réessayer</button>
+      </p>
+      <p v-else-if="!rows.length" role="status">{{ busy ? 'Chargement…' : 'Aucun compte trouvé.' }}</p>
       <div v-else class="@container overflow-x-auto">
         <table class="w-full text-left text-sm [overflow-wrap:normal]">
           <thead>
@@ -164,7 +195,7 @@ function avatar(event:Event) {
             </tr>
           </thead>
           <tbody>
-            <template v-for="{item, chips} in filtered" :key="item.id">
+            <template v-for="{item, chips} in rows" :key="item.id">
               <tr class="border-b border-[#252525] align-top">
                 <td class="py-3 pr-4">
                   <div class="flex items-center gap-3">

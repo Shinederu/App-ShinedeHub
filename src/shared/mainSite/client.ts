@@ -1,6 +1,7 @@
 import { AnnouncementType } from "@/types/Announcement";
 
 type ApiResult<T> = {
+  status?: number;
   ok: boolean;
   data: T | null;
   error: string | null;
@@ -66,19 +67,21 @@ const getErrorMessage = (payload: ApiResponseShape, fallback: string) => {
   return fallback;
 };
 
-export const listPublicAnnouncements = async (): Promise<ApiResult<{ announcements: AnnouncementType[]; total: number }>> => {
+export const listPublicAnnouncements = async (limit = 100, offset = 0): Promise<ApiResult<{ announcements: AnnouncementType[]; total: number }>> => {
   try {
     debugLog("GET listPublicAnnouncements request", { baseUrl });
-    const response = await fetch(buildUrl("listPublicAnnouncements", { limit: 100, offset: 0 }), {
+    const response = await fetch(buildUrl("listPublicAnnouncements", { limit, offset }), {
       method: "GET",
       credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       headers: { Accept: "application/json" },
     });
     const payload = await parseJson(response);
     debugLog("GET listPublicAnnouncements response", { status: response.status, payload });
 
     if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.announcements)) {
-      return { ok: false, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
+      return { ok: false, status: response.status, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
     }
 
     const raw = payload.data.announcements;
@@ -107,13 +110,15 @@ export const listAnnouncementsAdmin = async (): Promise<ApiResult<{ announcement
     const response = await fetch(buildUrl("listAnnouncements", { limit: 200, offset: 0 }), {
       method: "GET",
       credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       headers: { Accept: "application/json" },
     });
     const payload = await parseJson(response);
     debugLog("GET listAnnouncements response", { status: response.status, payload });
 
     if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.announcements)) {
-      return { ok: false, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
+      return { ok: false, status: response.status, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
     }
 
     const raw = payload.data.announcements;
@@ -150,6 +155,8 @@ export const createAnnouncement = async (payload: UpsertPayload): Promise<ApiRes
     const response = await fetch(baseUrl, {
       method: "POST",
       credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -159,7 +166,7 @@ export const createAnnouncement = async (payload: UpsertPayload): Promise<ApiRes
     const json = await parseJson(response);
     debugLog("POST createAnnouncement response", { status: response.status, payload: json });
     if (!response.ok || json.success !== true) {
-      return { ok: false, data: null, error: getErrorMessage(json, "Creation impossible.") };
+      return { ok: false, status: response.status, data: null, error: getErrorMessage(json, "Creation impossible.") };
     }
 
     const mapped = mapAnnouncement(json.data?.announcement ?? null);
@@ -176,6 +183,8 @@ export const updateAnnouncement = async (id: number, payload: UpsertPayload): Pr
     const response = await fetch(baseUrl, {
       method: "POST",
       credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -185,7 +194,7 @@ export const updateAnnouncement = async (id: number, payload: UpsertPayload): Pr
     const json = await parseJson(response);
     debugLog("POST updateAnnouncement response", { status: response.status, payload: json });
     if (!response.ok || json.success !== true) {
-      return { ok: false, data: null, error: getErrorMessage(json, "Mise à jour impossible.") };
+      return { ok: false, status: response.status, data: null, error: getErrorMessage(json, "Mise à jour impossible.") };
     }
 
     const mapped = mapAnnouncement(json.data?.announcement ?? null);
@@ -202,6 +211,8 @@ export const deleteAnnouncement = async (id: number): Promise<ApiResult<null>> =
     const response = await fetch(baseUrl, {
       method: "POST",
       credentials: "include",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -211,7 +222,7 @@ export const deleteAnnouncement = async (id: number): Promise<ApiResult<null>> =
     const json = await parseJson(response);
     debugLog("POST deleteAnnouncement response", { status: response.status, payload: json });
     if (!response.ok || json.success !== true) {
-      return { ok: false, data: null, error: getErrorMessage(json, "Suppression impossible.") };
+      return { ok: false, status: response.status, data: null, error: getErrorMessage(json, "Suppression impossible.") };
     }
     return { ok: true, data: null, error: null };
   } catch (error) {

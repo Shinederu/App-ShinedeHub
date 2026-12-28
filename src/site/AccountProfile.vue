@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { X } from '@lucide/vue'
+import { AuthField, AuthForm } from '@shinederu/auth-vue'
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/shared/auth/constraints'
 import { DateTimeFormatter } from '@/utils/DateTimeFormatter'
-import { auth, busy, failed, message, refresh, run, unwrap, user } from './session'
+import { auth, busy, failed, logout, message, refresh, run, session, unwrap, user } from './session'
 
 const editing = ref(false)
 const username = ref('')
 const email = ref('')
 const emailConfirm = ref('')
+const currentPassword = ref('')
 const password = ref('')
 const dialog = ref<HTMLDialogElement>()
 const confirmation = ref<'logout' | 'password' | 'delete'>('logout')
@@ -46,8 +48,13 @@ function updateProfile() {
 
 function updateEmail() {
   void run(async () => {
-    unwrap(await auth.requestEmailUpdate(email.value, emailConfirm.value))
-    email.value = emailConfirm.value = ''
+    try {
+      if (email.value !== emailConfirm.value) throw new Error('Les adresses e-mail doivent correspondre.')
+      unwrap(await auth.requestEmailUpdate(email.value, emailConfirm.value, currentPassword.value))
+      email.value = emailConfirm.value = ''
+    } finally {
+      currentPassword.value = ''
+    }
   }, 'Confirme le changement depuis ta nouvelle adresse.')
 }
 
@@ -72,13 +79,10 @@ async function confirm() {
     dialog.value?.querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
     return
   }
+  if (confirmation.value === 'logout') return logout(true)
   void run(async () => {
-    if (confirmation.value === 'delete') {
-      if (!password.value) throw new Error('Le mot de passe est requis.')
-      unwrap(await auth.deleteAccount(password.value))
-    } else {
-      unwrap(await auth.logoutAll())
-    }
+    if (!password.value) throw new Error('Le mot de passe est requis.')
+    unwrap(await session.removeAccount(password.value))
     password.value = ''
     location.assign('/')
   })
@@ -145,7 +149,7 @@ async function confirm() {
       <div class="mt-6 grid gap-8 md:grid-cols-2">
         <div class="min-w-0">
           <h3 :class="heading">Modifier l'email</h3>
-          <form method="post" class="mt-4 stack-y-4" @submit.prevent="updateEmail">
+          <AuthForm :pending="busy" class="mt-4 stack-y-4" @submit="updateEmail">
             <div>
               <label for="change-email" class="mb-1 block text-sm text-gray-300">Nouvelle adresse email</label>
               <input
@@ -160,8 +164,13 @@ async function confirm() {
                 :class="field" class="w-full max-w-sm focus:ring-red-500"
               >
             </div>
+            <div>
+              <label for="email-password" class="mb-1 block text-sm text-gray-300">Mot de passe actuel</label>
+              <AuthField id="email-password" kind="password" v-model="currentPassword"
+                name="password" :class="field" class="w-full max-w-sm focus:ring-red-500" />
+            </div>
             <button type="submit" :disabled="busy" :class="button" class="bg-red-600 hover:bg-red-500">Demander le changement</button>
-          </form>
+          </AuthForm>
         </div>
         <div class="mt-4 flex min-w-0 flex-col items-center stack-y-3">
           <h3 :class="heading">Actions</h3>

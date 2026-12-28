@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { X } from '@lucide/vue'
+import { AuthField, AuthForm, useAuthForm } from '@shinederu/auth-vue'
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from '@/shared/auth/constraints'
 import { auth, busy, failed, message, refresh, run, unwrap, user } from './session'
 import AccountProfile from './AccountProfile.vue'
@@ -8,11 +9,9 @@ import AccountProfile from './AccountProfile.vue'
 const props = defineProps<{ page: string }>()
 const emit = defineEmits<{ close: [] }>()
 const dialog = ref<HTMLDialogElement>()
-const login = reactive({ username: '', password: '' })
-const registration = reactive({ username: '', email: '', password: '', password_confirm: '' })
-const email = ref('')
-const password = ref('')
-const confirmPassword = ref('')
+const login = reactive(useAuthForm(auth))
+const registration = reactive(useAuthForm(auth))
+const recovery = reactive(useAuthForm(auth))
 const token = ref('')
 const action = ref('')
 const complete = ref(false)
@@ -44,24 +43,23 @@ onMounted(() => {
 
 function submitLogin() {
   void run(async () => {
-    unwrap(await auth.login({ ...login }))
-    login.password = ''
-    unwrap(await refresh())
+    unwrap(await login.login())
+    const profile = await refresh()
+    if (!profile.ok && profile.status === 401) throw new Error('La session n’a pas pu être ouverte.')
     emit('close')
   })
 }
 
 function submitRegistration() {
   void run(async () => {
-    unwrap(await auth.register({ ...registration }))
-    registration.password = registration.password_confirm = ''
+    unwrap(await registration.register())
   }, 'Vérifie ta boîte de réception pour confirmer ton inscription.')
 }
 
 function reset() {
   void run(async () => {
-    unwrap(await auth.requestPasswordReset(email.value))
-    email.value = ''
+    unwrap(await recovery.recover())
+    recovery.email = ''
   }, 'Si un compte existe, un e-mail a été envoyé.')
 }
 
@@ -69,8 +67,7 @@ function confirmLink() {
   void run(async () => {
     if (!token.value || complete.value) throw new Error('Lien incomplet.')
     if (props.page === '/newPassword') {
-      unwrap(await auth.resetPassword(token.value, password.value, confirmPassword.value))
-      auth.clearSession()
+      unwrap(await recovery.reset(token.value))
     } else if (props.page === '/newEmail' && Object.hasOwn(mailActions, action.value)) {
       unwrap(await auth.invoke('POST', action.value, { token: token.value }))
       if (user.value) await refresh()
@@ -78,7 +75,7 @@ function confirmLink() {
       throw new Error('Lien inconnu.')
     }
     complete.value = true
-    password.value = confirmPassword.value = token.value = ''
+    token.value = ''
   }, 'Opération terminée.')
 }
 </script>
@@ -111,54 +108,36 @@ function confirmLink() {
     <div class="grid grid-cols-1 gap-6 py-4 md:grid-cols-2">
       <section class="min-w-0 rounded-xl border-2 border-[#5120c2] p-8 max-[360px]:p-5">
         <h2 id="login-heading" :class="dialogHeading">Connexion</h2>
-        <form aria-labelledby="login-heading" method="post" @submit.prevent="submitLogin">
-          <input
-            v-model.trim="login.username" aria-label="Pseudo ou e-mail" placeholder="Pseudo ou Email"
-            type="text" name="username" autocomplete="username" maxlength="255" required
-            class="mb-2" :class="dialogInput"
-          >
-          <input
-            v-model="login.password" aria-label="Mot de passe" placeholder="Mot de passe"
-            type="password" name="password" autocomplete="current-password" required
-            class="mb-4" :class="dialogInput"
-          >
+        <AuthForm :pending="busy" aria-labelledby="login-heading" @submit="submitLogin">
+          <AuthField kind="username" v-model="login.username" aria-label="Pseudo ou e-mail"
+            placeholder="Pseudo ou Email" name="username" maxlength="255" class="mb-2" :class="dialogInput" />
+          <AuthField kind="password" v-model="login.password" aria-label="Mot de passe"
+            placeholder="Mot de passe" name="password" class="mb-4" :class="dialogInput" />
           <button
             type="submit" :disabled="busy"
             class="mt-2 w-full rounded-md bg-[#6a11cb] px-4 py-2 font-bold text-white transition-colors hover:bg-[#7b2bd8] disabled:opacity-60"
           >Se connecter</button>
-        </form>
+        </AuthForm>
         <a href="/resetPassword" class="text-gray-500 hover:underline">Mot de passe oublié ?</a>
       </section>
 
       <section class="min-w-0 rounded-xl border-2 border-[#20c228] p-8 max-[360px]:p-5">
         <h2 id="registration-heading" :class="dialogHeading">Inscription</h2>
-        <form aria-labelledby="registration-heading" method="post" @submit.prevent="submitRegistration">
-          <input
-            v-model.trim="registration.username" aria-label="Pseudo" placeholder="Pseudo"
-            type="text" name="registerUsername" autocomplete="username"
-            :minlength="USERNAME_MIN_LENGTH" :maxlength="USERNAME_MAX_LENGTH" required
-            class="mb-2" :class="dialogInput"
-          >
-          <input
-            v-model.trim="registration.email" aria-label="E-mail" placeholder="Email"
-            type="email" name="registerMail" autocomplete="email" required
-            class="mb-2" :class="dialogInput"
-          >
-          <input
-            v-model="registration.password" aria-label="Mot de passe d’inscription" placeholder="Mot de passe"
-            type="password" name="registerPassword" autocomplete="new-password" required
-            class="mb-2" :class="dialogInput"
-          >
-          <input
-            v-model="registration.password_confirm" aria-label="Confirmer le mot de passe" placeholder="Confirmer le mot de passe"
-            type="password" name="registerConfirmPassword" autocomplete="new-password" required
-            class="mb-4" :class="dialogInput"
-          >
+        <AuthForm :pending="busy" aria-labelledby="registration-heading" @submit="submitRegistration">
+          <AuthField kind="username" v-model="registration.username" aria-label="Pseudo" placeholder="Pseudo"
+            name="registerUsername" :minlength="USERNAME_MIN_LENGTH" :maxlength="USERNAME_MAX_LENGTH"
+            class="mb-2" :class="dialogInput" />
+          <AuthField kind="email" v-model="registration.email" aria-label="E-mail" placeholder="Email"
+            name="registerMail" class="mb-2" :class="dialogInput" />
+          <AuthField kind="newPassword" v-model="registration.password" aria-label="Mot de passe d’inscription"
+            placeholder="Mot de passe" name="registerPassword" minlength="8" class="mb-2" :class="dialogInput" />
+          <AuthField kind="confirm" v-model="registration.confirm" aria-label="Confirmer le mot de passe"
+            placeholder="Confirmer le mot de passe" name="registerConfirmPassword" class="mb-4" :class="dialogInput" />
           <button
             type="submit" :disabled="busy"
             class="w-full rounded-md bg-[#11cb5f] px-4 py-2 font-bold text-white transition-colors hover:bg-[#20d96e] disabled:opacity-60"
           >S'inscrire</button>
-        </form>
+        </AuthForm>
       </section>
     </div>
   </dialog>
@@ -167,18 +146,16 @@ function confirmLink() {
 
   <section v-else-if="page === '/resetPassword'" class="mx-auto mt-10 max-w-md text-center text-white">
     <h1 :class="heading">Demander une réinitialisation du mot de passe</h1>
-    <form class="mt-6 stack-y-4" method="post" @submit.prevent="reset">
+    <AuthForm :pending="busy" class="mt-6 stack-y-4" @submit="reset">
       <div>
         <label for="reset-address" class="mb-1 block text-sm text-gray-300">Adresse Email</label>
-        <input
-          id="reset-address" v-model.trim="email" name="email" type="email" required autocomplete="email"
-          placeholder="Entrez votre adresse email" :class="input"
-        >
+        <AuthField kind="email" id="reset-address" v-model="recovery.email" name="email"
+          placeholder="Entrez votre adresse email" :class="input" />
       </div>
       <div class="pt-2">
         <button type="submit" :class="submit" :disabled="busy">Envoyer</button>
       </div>
-    </form>
+    </AuthForm>
   </section>
 
   <section
@@ -191,15 +168,15 @@ function confirmLink() {
     <p v-else-if="!token || (page === '/newEmail' && !Object.hasOwn(mailActions, action))" class="text-gray-300">
       Lien incomplet.
     </p>
-    <form v-else class="mx-auto mt-6 max-w-md stack-y-4" method="post" @submit.prevent="confirmLink">
+    <AuthForm :pending="busy" v-else class="mx-auto mt-6 max-w-md stack-y-4" @submit="confirmLink">
       <template v-if="page === '/newPassword'">
         <div>
           <label for="new-password" class="mb-1 block text-sm text-gray-300">Nouveau mot de passe</label>
-          <input id="new-password" v-model="password" name="newPassword" type="password" required minlength="8" autocomplete="new-password" :class="input">
+          <AuthField kind="newPassword" id="new-password" v-model="recovery.password" name="newPassword" minlength="8" :class="input" />
         </div>
         <div>
           <label for="confirm-password" class="mb-1 block text-sm text-gray-300">Confirmer le mot de passe</label>
-          <input id="confirm-password" v-model="confirmPassword" name="confirmPassword" type="password" required autocomplete="new-password" :class="input">
+          <AuthField kind="confirm" id="confirm-password" v-model="recovery.confirm" name="confirmPassword" :class="input" />
         </div>
       </template>
       <div class="pt-2">
@@ -207,6 +184,6 @@ function confirmLink() {
           {{ page === '/newPassword' ? 'Valider' : mailActions[action] }}
         </button>
       </div>
-    </form>
+    </AuthForm>
   </section>
 </template>

@@ -1,6 +1,6 @@
 # ShinedeHub
 
-## Version Vue 3 du 27 décembre 2026
+## Version Vue 3 du 28 décembre 2026
 
 Les instructions de cette section priment sur le dossier de référence React conservé plus bas pour la maintenance de l’ancienne version.
 
@@ -12,13 +12,21 @@ Le gabarit Vue reprend le rendu du 5 octobre 2026, commit `2b33d11`. Le bandeau 
 
 Pour une maintenance technique, garder la charte, les textes et les illustrations. Comparer à 390 et 1 280 px l’accueil, les projets, le menu, la connexion et les pages de gestion avant publication. Les tests Playwright vérifient la structure, le thème et la navigation.
 
-Le client Auth Core 0.3.0 est fourni par une archive npm figée dans packages/ et vérifiée par le lock. Il garde le profil en mémoire jusqu’au changement de page et interroge me à chaque arrivée. L’API Auth doit accepter les requêtes DELETE en JSON et exposer listCoreAccessHistory. Le tableau /permissions comporte des sections distinctes pour les projets, les rôles, les permissions, les utilisateurs et le journal. Enregistrer un rôle puis appliquer ses permissions séparément. Les confirmations d’e-mail nécessitent un clic explicite. Les liens ont leurs jetons retirés de la barre d’adresse à l’ouverture.
+## Compte et administration
 
-La session commune expire après sept jours d’inactivité. Sur chaque page, y compris les pages publiques, le navigateur signale à l’API Auth l’ouverture visible et les interactions de l’utilisateur via `sessionActivity`. Le prérendu HTML et la lecture du profil par `me` ne prolongent pas la session.
+Les archives npm de `@shinederu/auth-core` et `@shinederu/auth-vue` 0.4.0 sont fournies dans `packages/` et vérifiées par le verrou npm. Le navigateur conserve le profil en mémoire. Le Hub utilise les formulaires Vue communs pour la connexion, l’inscription et la récupération. La connexion réussie établit le cookie de session. Le Hub charge ensuite le profil par `me` avant de consulter les données protégées. Le changement d’adresse demande le mot de passe actuel. Les confirmations d’e-mail nécessitent un clic explicite. Les jetons des liens sont retirés de la barre d’adresse à l’ouverture.
+
+La session commune expire après sept jours d’inactivité. Sur chaque page, y compris les pages publiques, le navigateur signale à l’API Auth l’ouverture visible et les interactions de l’utilisateur via `sessionActivity`. Le prérendu HTML et la lecture du profil par `me` ne prolongent pas la session. Les onglets du Hub se signalent les connexions et déconnexions sans échanger de profil. Au retour dans un onglet ou une page restaurée, le Hub vérifie la session, sauf pendant une déconnexion ou si celle-ci attend une nouvelle tentative.
+
+Une session expirée ou un 401 retire les données privées. Un refus d’accès à une page de gestion permet de revérifier ses droits. Une panne du service de profil masque les données et propose une nouvelle tentative. Les chargements des vues sont indépendants du verrou des formulaires. Une reconnexion sur place relance la lecture de la vue.
+
+L’annuaire `/users` charge 50 comptes à la fois. La requête POST `listUsers` transmet `limit`, `offset`, `search` et `filter` en JSON pour éviter d’inscrire la recherche dans l’URL. Le total porte sur le filtre actif et `stats` sur tout l’annuaire. La page `/permissions` demande `listCoreAccess` avec `compact=1` et charge `listCoreAccessHistory` à l’ouverture du journal. Enregistrer un rôle puis appliquer ses permissions séparément. L’API Auth doit aussi accepter les requêtes DELETE en JSON. L’accueil demande quatre annonces à la fois.
+
+## Configuration et tests
 
 Les variables VITE_SHINEDEHUB_API_AUTH_URL et VITE_SHINEDEHUB_API_MAIN_SITE_URL désignent les API publiques. Fournir VITE_TWITCH_CHANNEL_LINK, VITE_YOUTUBE_CHANNEL_LINK, VITE_DISCORD_INVITE et VITE_SHINEDEHUB_VERSION pour les liens et la version. Ne mettre aucune clé privée dans le frontend. Le montage Vue n’utilise pas le faux utilisateur de l’ancien mode de développement React.
 
-Sous Node 24 ou ultérieur, exécuter `npm ci`, `npm run lint`, `npm run build` puis `npm test`. Les tests Playwright utilisent Chrome sous Windows et Chromium ailleurs. Ils interceptent les requêtes externes et couvrent notamment les largeurs de 390 et 1 280 px, les droits, la session et le HTML produit.
+Sous Node 24 ou ultérieur, exécuter `npm ci`, `npm run lint`, `npm run build` puis `npm test`. Les tests Playwright utilisent Chrome sous Windows et Chromium ailleurs. Ils interceptent les requêtes externes et couvrent notamment les largeurs de 390 et 1 280 px, les droits, la reconnexion après expiration, les déconnexions entre onglets, les pannes de service, le changement d’e-mail, la pagination et le HTML produit.
 
 Tailwind recherche les classes dans `index.html` et `src/site/`. Déclarer toute nouvelle source de classes dans `src/index.css`. Seul le build client copie les ressources publiques. Le prérendu vérifie la présence d’une seule illustration de profil et normalise sa casse dans `dist/img/dashboard/Profile.gif` pour les serveurs Linux. Les annonces attendent une réponse JSON avec `success` à vrai et une liste. En cas de réponse invalide, l’accueil propose une nouvelle tentative.
 
