@@ -18,6 +18,8 @@ Les variables VITE_SHINEDEHUB_API_AUTH_URL et VITE_SHINEDEHUB_API_MAIN_SITE_URL 
 
 Sous Node 24 ou ultérieur, exécuter `npm ci`, `npm run lint`, `npm run build` puis `npm test`. Les tests Playwright utilisent Chrome sous Windows et Chromium ailleurs. Ils interceptent les requêtes externes et couvrent notamment les largeurs de 390 et 1 280 px, les droits, la session et le HTML produit.
 
+Tailwind recherche les classes dans `index.html` et `src/site/`. Déclarer toute nouvelle source de classes dans `src/index.css`. Seul le build client copie les ressources publiques. Le prérendu vérifie la présence d’une seule illustration de profil et normalise sa casse dans `dist/img/dashboard/Profile.gif` pour les serveurs Linux. Les annonces attendent une réponse JSON avec `success` à vrai et une liste. En cas de réponse invalide, l’accueil propose une nouvelle tentative.
+
 Déployer le contenu complet de dist/ dans P:/PROD/ShinedeHub, y compris les sous-répertoires de routes. Le serveur doit savoir servir une route par son index.html local puis retomber sur /index.html. Ne pas publier dist-ssr. Préserver les fichiers de la livraison précédente hors de la racine publique pour pouvoir restaurer l’ensemble HTML et assets d’une même version. Livrer le journal SQL, le module PHP et les API avant le site.
 
 ## Référence historique de la version React

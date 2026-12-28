@@ -1,8 +1,8 @@
 @import "tailwindcss" source(none);
 
 @source "../index.html";
-@source "./";
-@source inline("{sm:,md:,lg:,}grid-cols-{1..6}");
+/* Only the maintained Vue views contribute utilities to the web build. */
+@source "./site";
 
 /* Keep the established site design while using Tailwind 4's CSS-first theme. */
 @theme {

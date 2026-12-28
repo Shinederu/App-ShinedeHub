@@ -77,11 +77,11 @@ export const listPublicAnnouncements = async (): Promise<ApiResult<{ announcemen
     const payload = await parseJson(response);
     debugLog("GET listPublicAnnouncements response", { status: response.status, payload });
 
-    if (!response.ok || payload.success === false) {
+    if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.announcements)) {
       return { ok: false, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
     }
 
-    const raw = Array.isArray(payload.data?.announcements) ? payload.data?.announcements ?? [] : [];
+    const raw = payload.data.announcements;
     const announcements = raw.map(mapAnnouncement).filter((entry): entry is AnnouncementType => entry !== null);
     return {
       ok: true,
@@ -112,11 +112,11 @@ export const listAnnouncementsAdmin = async (): Promise<ApiResult<{ announcement
     const payload = await parseJson(response);
     debugLog("GET listAnnouncements response", { status: response.status, payload });
 
-    if (!response.ok || payload.success === false) {
+    if (!response.ok || payload.success !== true || !Array.isArray(payload.data?.announcements)) {
       return { ok: false, data: null, error: getErrorMessage(payload, "Impossible de charger les annonces.") };
     }
 
-    const raw = Array.isArray(payload.data?.announcements) ? payload.data?.announcements ?? [] : [];
+    const raw = payload.data.announcements;
     const announcements = raw.map(mapAnnouncement).filter((entry): entry is AnnouncementType => entry !== null);
     return {
       ok: true,
@@ -158,7 +158,7 @@ export const createAnnouncement = async (payload: UpsertPayload): Promise<ApiRes
     });
     const json = await parseJson(response);
     debugLog("POST createAnnouncement response", { status: response.status, payload: json });
-    if (!response.ok || json.success === false) {
+    if (!response.ok || json.success !== true) {
       return { ok: false, data: null, error: getErrorMessage(json, "Creation impossible.") };
     }
 
@@ -184,7 +184,7 @@ export const updateAnnouncement = async (id: number, payload: UpsertPayload): Pr
     });
     const json = await parseJson(response);
     debugLog("POST updateAnnouncement response", { status: response.status, payload: json });
-    if (!response.ok || json.success === false) {
+    if (!response.ok || json.success !== true) {
       return { ok: false, data: null, error: getErrorMessage(json, "Mise à jour impossible.") };
     }
 
@@ -210,7 +210,7 @@ export const deleteAnnouncement = async (id: number): Promise<ApiResult<null>> =
     });
     const json = await parseJson(response);
     debugLog("POST deleteAnnouncement response", { status: response.status, payload: json });
-    if (!response.ok || json.success === false) {
+    if (!response.ok || json.success !== true) {
       return { ok: false, data: null, error: getErrorMessage(json, "Suppression impossible.") };
     }
     return { ok: true, data: null, error: null };

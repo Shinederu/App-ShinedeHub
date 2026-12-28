@@ -2,10 +2,11 @@ import vue from '@vitejs/plugin-vue';
 import path from 'path';
 import { defineConfig } from 'vite';
 
-export default defineConfig({
+export default defineConfig(({ isSsrBuild }) => ({
   base: '/',
   plugins: [vue()],
   build: {
+    copyPublicDir: !isSsrBuild,
     chunkSizeWarningLimit: 1600
   },
   server: {
@@ -22,4 +23,4 @@ export default defineConfig({
       { find: '@comp', replacement: path.resolve(import.meta.dirname, 'src/components') }
     ]
   }
-});
+}));

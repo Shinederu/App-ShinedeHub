@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const account = { id: 1, username: 'UtilisateurTest', email: 'demo@example.invalid', role: 'admin', is_admin: true, project_roles: {}, project_access: { is_global_admin: true, roles: {} } }
 const project = { id: 1, code:'core', name:'ShinedeCore',is_active:true,description:'D'.repeat(240) }
@@ -83,6 +83,7 @@ test('a regular account cannot view the audit trail',async ({page})=>{
   expect(mock.calls).not.toContain('listCoreAccess')
 })
 test('the public HTML includes metadata and text without scripts',()=>{
+  expect(readdirSync('dist/img/dashboard')).toContain('Profile.gif')
   for (const route of ['','aboutme','channels','projects','community']){
     const html=readFileSync('dist/'+route+'/index.html','utf8')
     expect(html).toContain('rel="canonical" href="https://shinederu.ch/'+route+'"')
@@ -90,6 +91,15 @@ test('the public HTML includes metadata and text without scripts',()=>{
     expect(html).not.toContain('fonts.googleapis.com')
   }
   expect(readFileSync('dist/permissions/index.html','utf8')).toContain('noindex, follow')
+})
+
+test('an invalid announcement response offers a retry instead of an empty list', async ({page}) => {
+  await fixture(page, 'guest')
+  await page.route('https://api.shinederu.ch/main-site/**', route =>
+    route.fulfill({status:200, contentType:'text/html', body:'<html>indisponible</html>'}), {times:1})
+  await page.goto('/')
+  await page.getByRole('button', {name:'Réessayer'}).click()
+  await expect(page.getByText('Aucune annonce à afficher en ce moment.')).toBeVisible()
 })
 
 for (const width of [390, 1280]) {

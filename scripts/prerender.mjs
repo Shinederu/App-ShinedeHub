@@ -1,7 +1,12 @@
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { readFile, readdir, rename, mkdir, writeFile } from 'node:fs/promises'
 import { render, routeSeo } from '../dist-ssr/prerender.js'
 
 const source = await readFile('dist/index.html', 'utf8')
+// Git and older Windows checkouts differ in case. Keep the existing public URL on Linux.
+const dashboard = 'dist/img/dashboard/'
+const avatars = (await readdir(dashboard)).filter(name => name.toLowerCase() === 'profile.gif')
+if (avatars.length !== 1) throw new Error('Missing or ambiguous dashboard image: Profile.gif')
+if (avatars[0] !== 'Profile.gif') await rename(dashboard + avatars[0], dashboard + 'Profile.gif')
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 // Keep the license alongside the local font files, independent of CSS minification.
 const poppinsLicense = await readFile('node_modules/@fontsource/poppins/LICENSE', 'utf8')
