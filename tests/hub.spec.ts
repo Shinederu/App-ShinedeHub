@@ -16,6 +16,7 @@ async function fixture(page:Page, initial='admin') {
     const body = route.request().postDataJSON() as Record<string,unknown>|null
     const action = String(url.searchParams.get('action') ?? body?.action)
     calls.push(action)
+    if (action==='sessionActivity') return route.fulfill({json:{success:true,data:{active:state!=='guest'}}})
     if (action==='logout') state = 'guest'
     if (action==='login') state = 'admin'
     if (action==='me' && state==='guest') return route.fulfill({status:401,json:{success:false,error:'Session expirée'}})
@@ -59,6 +60,19 @@ for (const width of [390, 1280]) {
     expect(mock.errors).toEqual([])
   })
 }
+test('a public page reports arrival and keyboard use, not time spent idle', async ({page}) => {
+  const mock = await fixture(page)
+  const activityCount = () => mock.calls.filter(action => action === 'sessionActivity').length
+  await page.clock.install()
+  await page.goto('/aboutme')
+  await expect.poll(activityCount).toBe(1)
+  await page.clock.fastForward(60_000)
+  expect(activityCount()).toBe(1)
+  await page.keyboard.press('a')
+  await expect.poll(activityCount).toBe(2)
+  expect(mock.errors).toEqual([])
+})
+
 test('login, expiry, access control and logout', async ({page})=>{
   const mock=await fixture(page,'guest')
   await page.goto('/permissions')
