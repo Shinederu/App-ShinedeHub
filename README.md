@@ -6,6 +6,12 @@ Les instructions de cette section priment sur le dossier de référence React co
 
 Le point d’entrée est src/site/main.ts. Vue 3 et TypeScript strict pilotent les pages publiques, le compte, le tableau de bord et les trois outils d’administration. Le rendu initial de chaque route est pré-généré dans dist/ par scripts/prerender.mjs. Les pages privées ne contiennent aucune donnée personnelle et restent en noindex. Les annonces et la session sont actualisées côté navigateur. Les anciens composants React restent disponibles en source et hors du bundle servi. Les illustrations historiques restent intactes. Les illustrations sont chargées à la demande et les intégrations externes attendent un clic.
 
+## Navigation dans le Hub
+
+Les liens internes du Hub changent la vue sous l’en-tête sans recréer l’application Vue. La liste des routes vient de `src/site/meta.ts`, commune au prérendu et à `src/site/navigation.ts`. Les URL directes et le rechargement du navigateur utilisent toujours le HTML pré-généré. Les liens externes, les nouvelles fenêtres, les téléchargements, les ancres et les liens contenant des paramètres conservent le comportement du navigateur.
+
+Le profil reste en mémoire. Au premier affichage, l’en-tête réserve la place du compte jusqu’à la réponse de `me`. Les boutons de connexion ne sont affichés qu’après vérification. Les changements de page mettent à jour le titre, le lien canonique, les métadonnées et le contenu principal. Les formulaires et les vues privées sont démontés en quittant leur page. La déconnexion et la suppression d’un compte provoquent volontairement un nouveau chargement. Les contrôles au retour sur l’onglet et les refus de session restent actifs.
+
 ## Identité visuelle du Hub
 
 Le gabarit Vue reprend le rendu du 5 octobre 2026, commit `2b33d11`. Le bandeau dégradé, les deux barres d’en-tête, le fond anthracite, les textes et les cartes illustrées reprennent la présentation du site d’origine. La feuille `src/index.css` conserve le thème Tailwind. Poppins est distribuée localement avec sa licence. Les lecteurs Twitch et Discord restent chargés à la demande. Le tableau de bord et les formulaires de gestion conservent les droits et le journal introduits lors de la migration.

@@ -17,6 +17,14 @@ export const failed = ref(false)
 export const denied = ref(false)
 export const logoutRetry = ref<'current' | 'all' | null>(null)
 let loggingOut = false
+let viewRevision = 0
+
+export function resetView() {
+  viewRevision++
+  denied.value = false
+  failed.value = false
+  message.value = ''
+}
 
 const granted = (value: unknown) => value === true || value === 1 || value === '1'
 export const admin = computed(() => granted(user.value?.is_admin) || granted(user.value?.project_access?.is_global_admin))
@@ -58,18 +66,21 @@ export function envelope<T>(result: AuthApiResponse) {
 export async function run(action: () => Promise<void | boolean>, success = '', denyOnForbidden = false) {
   if (busy.value) return
   const owner = user.value?.id
+  const revision = viewRevision
   message.value = ''
   failed.value = false
   busy.value = true
   try {
     const completed = await action()
-    if (completed !== false && owner === user.value?.id) message.value = success
+    if (completed !== false && owner === user.value?.id && revision === viewRevision) message.value = success
   } catch (error) {
     if (owner && user.value && owner !== user.value.id) return
     if (error instanceof RequestError && error.status === 401 && owner) {
       if (user.value) auth.clearSession()
       return
     }
+    // A prior page's feedback must not cover the current view. A 401 above still ends the session.
+    if (revision !== viewRevision) return
     if (denyOnForbidden && owner && user.value && error instanceof RequestError && error.status === 403) {
       denied.value = true
       return

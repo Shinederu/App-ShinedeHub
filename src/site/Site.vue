@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref, watch } from 'vue'
-import { admin, announcements, busy, denied, failed, loading, logout, logoutRetry, message, ready, refresh, unavailable, user, users } from './session'
+import { admin, announcements, busy, denied, failed, loading, logout, logoutRetry, message, ready, refresh, resetView, unavailable, user, users } from './session'
 import PublicPages from './PublicPages.vue'
+import { useNavigation } from './navigation'
 import Title from './Title.vue'
 
 const Account = defineAsyncComponent(() => import('./Account.vue'))
@@ -9,13 +10,18 @@ const Dashboard = defineAsyncComponent(() => import('./Dashboard.vue'))
 const People = defineAsyncComponent(() => import('./People.vue'))
 const Permissions = defineAsyncComponent(() => import('./Permissions.vue'))
 const Posts = defineAsyncComponent(() => import('./Posts.vue'))
-defineProps<{ page: string }>()
+const props = defineProps<{ page: string }>()
 const routes = {
   '/': 'Accueil', '/projects': 'Projets', '/channels': 'Les Chaînes',
   '/community': 'Communauté', '/aboutme': 'À Propos',
 }
 const login = ref(false)
 const mobile = ref(false)
+const { page, follow } = useNavigation(props.page, () => {
+  mobile.value = false
+  login.value = false
+  resetView()
+})
 const menuToggle = ref<HTMLButtonElement>()
 const year = new Date().getFullYear()
 const version = import.meta.env.VITE_SHINEDEHUB_VERSION ?? '0.4.0'
@@ -31,14 +37,15 @@ function closeMenu() {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-[#0d0d0d] font-poppins text-white">
+  <div class="flex min-h-screen flex-col bg-[#0d0d0d] font-poppins text-white" @click="follow">
     <header>
       <div class="bg-linear-to-r/srgb from-[#6a11cb] to-[#2575fc] p-4 text-center text-2xl font-semibold tracking-wider sm:p-5 sm:text-3xl">
-        <a v-if="user" href="/dashboard">Salutation <b>{{ user.username }}</b>&nbsp;!</a>
+        <span v-if="!ready" class="invisible" aria-hidden="true">Shinederu</span>
+        <a v-else-if="user" href="/dashboard">Salutation <b>{{ user.username }}</b>&nbsp;!</a>
         <a v-else href="/" class="font-bold">Shinederu</a>
       </div>
       <nav class="border-b border-[#262626] bg-[#1a1a1a] px-3 py-4 sm:px-6" aria-label="Navigation principale" @keydown.esc="closeMenu">
-        <div class="mx-auto flex max-w-6xl items-center gap-3 sm:gap-6">
+        <div class="mx-auto flex min-h-10 max-w-6xl items-center gap-3 sm:gap-6">
           <button ref="menuToggle" type="button" aria-controls="mobile-navigation" :aria-expanded="mobile"
             :aria-label="mobile ? 'Fermer le menu' : 'Ouvrir le menu'" @click="mobile = !mobile"
             class="rounded-md bg-[#252525] px-3 py-2 text-sm font-semibold lg:hidden">
@@ -53,7 +60,7 @@ function closeMenu() {
               <a href="/dashboard" class="whitespace-nowrap transition-colors duration-300 hover:text-[#6a11cb]">Dashboard</a>
               <button type="button" class="whitespace-nowrap transition hover:text-[#cb1111]" :disabled="busy" @click="logout()">Se déconnecter</button>
             </div>
-            <button v-else type="button" :disabled="!ready || loading" @click="login = true"
+            <button v-else-if="ready && !unavailable && !logoutRetry" type="button" :disabled="loading" @click="login = true"
               class="rounded-md bg-linear-to-r/srgb from-[#6a11cb] to-[#2575fc] px-4 py-2 font-bold text-white transition-transform hover:scale-105 max-[360px]:text-sm">
               Connexion/Inscription
             </button>
@@ -69,7 +76,7 @@ function closeMenu() {
         </div>
       </nav>
     </header>
-    <main class="mx-auto my-5 w-[94%] max-w-6xl grow rounded-lg border border-[#2b2b2b] bg-[#1e1e1e] p-4 text-center shadow-[0_0_30px_rgba(37,117,252,0.12)] sm:my-8 sm:w-11/12 sm:p-6 lg:my-10 lg:p-8">
+    <main ref="content" tabindex="-1" class="mx-auto my-5 w-[94%] max-w-6xl grow rounded-lg border border-[#2b2b2b] bg-[#1e1e1e] p-4 text-center shadow-[0_0_30px_rgba(37,117,252,0.12)] focus:outline-none sm:my-8 sm:w-11/12 sm:p-6 lg:my-10 lg:p-8">
       <div v-if="message && !login" :role="failed ? 'alert' : 'status'" class="mb-4 flex items-center justify-between gap-3 rounded-lg border p-3 text-left"
         :class="failed ? 'border-red-500 bg-red-950 text-red-200' : 'border-[#3eda30] bg-green-950 text-green-200'">
         {{ message }}
@@ -86,8 +93,8 @@ function closeMenu() {
         <button type="button" :disabled="loading" class="ml-2 underline" @click="refresh">Réessayer</button>
       </div>
       <Account v-if="login && !user" page="/login" @close="login = false" />
-      <PublicPages v-if="page in routes" :page="page" />
-      <Account v-else-if="['/newPassword', '/newEmail', '/resetPassword'].includes(page)" :page="page" />
+      <PublicPages v-if="page in routes" :key="page" :page="page" />
+      <Account v-else-if="['/newPassword', '/newEmail', '/resetPassword'].includes(page)" :key="page" :page="page" />
       <p v-else-if="!ready || (loading && !user)" role="status">Vérification de la session…</p>
       <Title v-else-if="unavailable" title="Service indisponible" />
       <section v-else-if="denied">

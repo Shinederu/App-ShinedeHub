@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 const account = { id: 1, username: 'UtilisateurTest', email: 'demo@example.invalid', role: 'admin', is_admin: true, project_roles: {}, project_access: { is_global_admin: true, roles: {} } }
 const project = { id: 1, code:'core', name:'ShinedeCore',is_active:true,description:'D'.repeat(240) }
 const role = { id:1, project_id:1, label:'Super admin', role_key:'super_admin', is_active:true, permission_ids:[] }
-async function fixture(page:Page, initial='admin', count=1) {
+async function fixture(page:Page, initial='admin', count=1, profileDelay?: Promise<void>) {
   let state = initial
   const calls:string[] = []
   const errors:string[] = []
@@ -16,6 +16,7 @@ async function fixture(page:Page, initial='admin', count=1) {
     const body = route.request().postDataJSON() as Record<string,unknown>|null
     const action = String(url.searchParams.get('action') ?? body?.action)
     calls.push(action)
+    if (action === 'me' && profileDelay) await profileDelay
     if (action==='sessionActivity') return route.fulfill({json:{success:true,data:{active:state!=='guest'}}})
     if (action==='logout' || action==='logoutAll') state = 'guest'
     if (action==='login') {
@@ -82,6 +83,119 @@ for (const width of [390, 1280]) {
     expect(mock.errors).toEqual([])
   })
 }
+for (const width of [390, 1280]) {
+  test('internal navigation keeps the document and the signed-in header at ' + width, async ({page}) => {
+    const mock = await fixture(page)
+    await page.setViewportSize({width, height:844})
+    await page.goto('/aboutme')
+    const header = page.locator('header')
+    const greeting = header.getByRole('link', {name:/UtilisateurTest/})
+    const dashboard = header.getByRole('link', {name:'Dashboard', exact:true})
+    const logout = header.getByRole('button', {name:'Se déconnecter', exact:true})
+    await expect(greeting).toBeVisible()
+    // Keep the actual controls so a replacement header with identical text also fails.
+    const original = await header.evaluateHandle(element =>
+      Array.from(element.querySelectorAll('a[href="/dashboard"], button')))
+    const started = await page.evaluate(() => performance.timeOrigin)
+
+    async function checkView(path:string, title:string, heading:string) {
+      await expect(page).toHaveURL(path)
+      await expect(page).toHaveTitle(title + ' — Shinederu')
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://shinederu.ch' + path)
+      await expect(page.getByRole('heading', {name:heading, level:1, exact:true})).toBeVisible()
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(started)
+      expect(await original.evaluate(controls => controls.every(control => control.isConnected))).toBe(true)
+      await expect(greeting).toBeVisible()
+      await expect(dashboard).toBeVisible()
+      await expect(logout).toBeVisible()
+      await expect(header.getByRole('button', {name:'Connexion/Inscription'})).toBeHidden()
+    }
+
+    const menu = header.getByRole('button', {name:'Ouvrir le menu'})
+    if (width < 1024) await menu.click()
+    await header.getByRole('link', {name:'Projets', exact:true}).click()
+    await checkView('/projects', 'Projets', 'Mes projets')
+    if (width < 1024) await expect(menu).toHaveAttribute('aria-expanded', 'false')
+    await dashboard.click()
+    await checkView('/dashboard', 'Tableau de bord', 'Tableau de bord')
+    await page.getByRole('main').getByRole('link', {name:/^Profil/}).click()
+    await checkView('/profile', 'Mon profil', 'Profil de UtilisateurTest')
+    await page.goBack()
+    await checkView('/dashboard', 'Tableau de bord', 'Tableau de bord')
+    await page.goForward()
+    await checkView('/profile', 'Mon profil', 'Profil de UtilisateurTest')
+    expect(mock.calls.filter(action => action === 'me')).toHaveLength(1)
+    expect(mock.errors).toEqual([])
+  })
+}
+
+test('a pending initial profile never presents the guest login button to a signed-in account', async ({page}) => {
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  const mock = await fixture(page, 'admin', 1, pending)
+  const requested = page.waitForRequest('**/auth/index.php?action=me')
+  const login = page.getByRole('button', {name:'Connexion/Inscription'})
+  try {
+    await page.goto('/projects')
+    await requested
+    await expect(page.getByRole('heading', {name:'Mes projets'})).toBeVisible()
+    await page.getByRole('link', {name:'Accueil', exact:true}).click()
+    await expect(page.getByRole('heading', {name:'Bienvenue sur Shinederu'})).toBeVisible()
+    await expect(page.getByText('Aucune annonce à afficher en ce moment.')).toBeVisible()
+    await expect(login).toBeHidden()
+  } finally {
+    release()
+  }
+  await expect(page.getByRole('link', {name:/UtilisateurTest/})).toBeVisible()
+  await expect(login).toBeHidden()
+  expect(mock.calls.filter(action => action === 'me')).toHaveLength(1)
+})
+
+test('menu navigation updates the active link, metadata, focus and only the current page', async ({page}) => {
+  const mock = await fixture(page)
+  await page.goto('/dashboard')
+  const start = await page.evaluate(() => performance.timeOrigin)
+  await page.getByRole('link', {name:/^Utilisateurs/}).click()
+  await expect(page.getByRole('columnheader',{name:'Utilisateur'})).toBeVisible()
+  await page.getByRole('main').getByRole('link',{name:'Permissions'}).click()
+  await expect(page.getByRole('heading',{name:'Permissions', exact:true})).toBeVisible()
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','noindex, follow')
+  const home = page.getByRole('link', {name:'Accueil', exact:true})
+  await home.focus()
+  await home.press('Enter')
+  await expect(home).toHaveAttribute('aria-current','page')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content','index, follow')
+  await expect(page.getByText('Aucune annonce à afficher en ce moment.')).toBeVisible()
+  await expect(page.getByRole('columnheader',{name:'Utilisateur'})).toHaveCount(0)
+  const historyLength = await page.evaluate(()=>history.length)
+  await home.click()
+  expect(await page.evaluate(()=>history.length)).toBe(historyLength)
+  expect(await page.evaluate(()=>performance.timeOrigin)).toBe(start)
+  expect(mock.calls.filter(a=>a==='me')).toHaveLength(1)
+  expect(mock.calls.filter(a=>a==='listPublicAnnouncements')).toHaveLength(1)
+  expect(mock.errors).toEqual([])
+})
+
+test('forgotten password closes the login dialog without reloading the page', async ({page}) => {
+  const mock = await fixture(page, 'guest')
+  await page.goto('/projects')
+  await page.getByRole('button', {name:'Connexion/Inscription'}).click()
+  const started = await page.evaluate(() => performance.timeOrigin)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('link', {name:'Mot de passe oublié'}).click()
+  await expect(page).toHaveURL('/resetPassword')
+  await expect(page).toHaveTitle('Réinitialiser le mot de passe — Shinederu')
+  await expect(dialog).toBeHidden()
+  await expect(page.getByLabel('Adresse Email')).toBeEditable()
+  await page.goBack()
+  await expect(page.getByRole('heading', {name:'Mes projets'})).toBeVisible()
+  await expect(dialog).toBeHidden()
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(started)
+  expect(mock.calls.filter(action => action === 'me')).toHaveLength(1)
+  expect(mock.errors).toEqual([])
+})
+
 test('a public page reports arrival and keyboard use, not time spent idle', async ({page}) => {
   const mock = await fixture(page)
   const activityCount = () => mock.calls.filter(action => action === 'sessionActivity').length

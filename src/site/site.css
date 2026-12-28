@@ -5,6 +5,7 @@
 @import "@fontsource/poppins/latin-600.css";
 @import "@fontsource/poppins/latin-700.css";
 
+html { scrollbar-gutter: stable; }
 body { background: #0d0d0d; }
 #app { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
